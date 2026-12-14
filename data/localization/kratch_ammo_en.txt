@@ -1,0 +1,12 @@
+{
+ "kratch_ammo_title": "Gloomsting's Appetite",
+ "kratch_ammo_shots": "Warpfire and overcharged rounds fired: {0}",
+ "kratch_ammo_fragments": "Wyrdstone fragments taken from the stash: {0}",
+ "kratch_ammo_shards": "Wyrdstone shards ground down: {0}",
+ "kratch_ammo_clusters": "Wyrdstone clusters ground down: {0}",
+ "kratch_ammo_change": "Fragments left over, returned to the stash: {0}",
+ "kratch_ammo_gold": "Gold paid to a Skryre powder-monger: {0}",
+ "kratch_ammo_desc": "<i>Plain balls Kratch casts himself. The warpfire and overcharged rounds are ground from the warband's own warpstone, and he takes his share from the stash as soon as the warband is home. Nobody asks for it back.</i>",
+ "kratch_ammo_desc_gold": "<i>The stash ran short of warpstone, so the rest of his special rounds were bought in gold from a Skryre powder-monger in the sewers below. He knew exactly how badly they were needed, and charged for it.</i>",
+ "kratch_ammo_desc_free": "<i>There was no warpstone in the stash and no gold to buy any. Kratch made up the rest from his own hoard, and he will remember who owes him.</i>"
+}

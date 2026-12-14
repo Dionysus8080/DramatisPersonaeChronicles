@@ -1,0 +1,9 @@
+Dramatis Personae Chronicles uses two open-source components, shipped unmodified:
+
+Unity Doorstop 4.6.0 (winhttp.dll, next to mordheim.exe)
+  Copyright (c) NeighTools. GNU Lesser General Public License v2.1 (data\doorstop\LICENSE_UnityDoorstop.txt
+  in the download). Source: https://github.com/NeighTools/UnityDoorstop
+
+Mono.Cecil 0.10.4 (managed\Mono.Cecil.dll, managed\Mono.Cecil.Rocks.dll)
+  Copyright (c) 2008 - 2015 Jb Evain, Copyright (c) 2008 - 2011 Novell, Inc. MIT License.
+  Source: https://github.com/jbevain/cecil
