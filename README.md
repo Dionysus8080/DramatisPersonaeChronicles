@@ -51,7 +51,8 @@ The database and texts are laid over copies of MMM's in the same way. MODDING.md
 
 ## Licence
 
-[YOU: choose a licence, see below]
+The code and texts in this repository are released under the MIT licence (see `LICENSE`). Warhammer, Mordheim and
+the names of their characters belong to their owners; the licence covers only this project's own work.
 
 Third-party parts keep their own licences: Unity Doorstop (LGPL 2.1, `third_party/doorstop/LICENSE`) and
 Mono.Cecil (MIT, fetched by the build).
