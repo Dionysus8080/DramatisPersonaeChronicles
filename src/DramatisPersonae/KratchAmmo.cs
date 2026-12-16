@@ -22,10 +22,48 @@ public static partial class DramatisPersonae
     {
         if (owner == null || !owner.IsPlayed()) return 0;
         int m = PandoraSingleton<MissionManager>.Instance.GetInstanceID();
-        if (m != ammoMission) { ammoMission = m; ammoShots.Clear(); }
+        if (m != ammoMission) { ammoMission = m; ammoShots.Clear(); AmmoLoad(AmmoBattleId(PandoraSingleton<MissionStartData>.Instance.Seed, PandoraSingleton<MissionStartData>.Instance.CurrentMission.missionSave)); }
         string k = AmmoKey(owner.unit.UnitSave); int n; ammoShots.TryGetValue(k, out n); ammoShots[k] = ++n;
         Log(owner.unit.Name + ": warpstone round " + n + " this battle");
+        AmmoStore(AmmoBattleId(PandoraSingleton<MissionStartData>.Instance.Seed, PandoraSingleton<MissionStartData>.Instance.CurrentMission.missionSave));
         return n;
+    }
+
+    // v347: the count is kept on disk too, under the battle's own seed and map: a battle saved and loaded again (the
+    // game restarted in between) still pays for the rounds fired before the save. Cleared once the bill is paid.
+    static string AmmoFile { get { return PersonaDir + "ammo_pending.txt"; } }
+    static string AmmoBattleId(int seed, MissionSave ms)
+    {
+        try { return seed + "|" + (ms != null ? ms.mapLayoutId + "|" + ms.mapGameplayId + "|" + ms.deployScenarioMapLayoutId + "|" + ms.mapPosition : "?"); } catch { return seed + "|?"; }
+    }
+    static void AmmoStore(string battle)
+    {
+        try
+        {
+            var l = new List<string> { battle };
+            foreach (var kv in ammoShots) l.Add(kv.Value + "\t" + kv.Key);
+            System.IO.File.WriteAllLines(AmmoFile, l.ToArray());
+        }
+        catch (Exception e) { Log("ammo: could not keep the count: " + e.Message); }
+    }
+    static void AmmoLoad(string battle, bool loose = false)
+    {
+        try
+        {
+            if (!System.IO.File.Exists(AmmoFile)) return;
+            string[] l = System.IO.File.ReadAllLines(AmmoFile);
+            // at the bill the map alone must match (the seed is the battle's, but read from the end data)
+            bool same = l.Length > 0 && (l[0] == battle || (loose && l[0].IndexOf('|') > 0 && battle.IndexOf('|') > 0 && l[0].Substring(l[0].IndexOf('|')) == battle.Substring(battle.IndexOf('|'))));
+            if (!same) { Log("ammo: a kept count from another battle dropped (" + (l.Length > 0 ? l[0] : "") + " vs " + battle + ")"); System.IO.File.Delete(AmmoFile); return; }
+            int total = 0;
+            for (int i = 1; i < l.Length; i++)
+            {
+                int tab = l[i].IndexOf('\t'); int n;
+                if (tab > 0 && int.TryParse(l[i].Substring(0, tab), out n)) { string k = l[i].Substring(tab + 1); int had; ammoShots.TryGetValue(k, out had); ammoShots[k] = had + n; total += n; }
+            }
+            if (total > 0) { Log("ammo: " + total + " warpstone round(s) fired before this battle was saved are still on the bill"); TestSeen("kratch_ammo_reload"); }
+        }
+        catch (Exception e) { Log("ammo: could not read the kept count: " + e.Message); }
     }
 
     static int ChestCount(Chest c, int id)
@@ -55,7 +93,9 @@ public static partial class DramatisPersonae
         try
         {
             ammoBills.Clear();
+            if (ammoMission == 0 && endData != null) AmmoLoad(AmmoBattleId(endData.seed, endData.missionSave), true);   // v347: no round fired since the reload
             Dictionary<string, int> counted = new Dictionary<string, int>(ammoShots); ammoShots.Clear(); ammoMission = 0;
+            try { if (System.IO.File.Exists(AmmoFile)) System.IO.File.Delete(AmmoFile); } catch { }
             if (counted.Count == 0) { Log("ammo: no warpstone rounds fired this battle, nothing to pay"); return; }
             if (endData == null || endData.units == null) { Log("ammo: " + counted.Count + " shooter(s) counted but no end-of-battle units, bill skipped"); return; }
             int billed = 0;
