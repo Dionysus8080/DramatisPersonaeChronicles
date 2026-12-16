@@ -239,8 +239,12 @@ public static partial class DramatisPersonae
     static void SkrolkReads(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
         Transform up1 = g.l[1], fore = g.l[3], palm = g.l[5];
+        // v345: he stands up out of his hunch to read, so the book has room in front of him at arm's length
+        float stand = CpSm(t / 0.40f) * (cpEndT >= 0f ? 1f - CpSm((t - cpEndT - 0.1f) / 0.4f) : 1f) * w;
+        Transform sp1 = FindDeep(uc.animator.transform, "rig_spine1"), sp2 = FindDeep(uc.animator.transform, "rig_spine2");
+        CpTurn(sp1, right, -12f * stand); CpTurn(sp2, right, -10f * stand); CpTurn(g.sp3, right, -6f * stand);
         Vector3 backPt = g.sp3.position - fwd * 0.17f + up * 0.12f - right * 0.06f;           // the book's top edge, over his left shoulder
-        Vector3 readPt = g.neck.position + fwd * 0.30f - up * 0.22f - right * 0.04f;          // under his snout, where his eyes fall
+        Vector3 readPt = g.neck.position + fwd * 0.36f - up * 0.36f - right * 0.06f;          // v345: chest high at arm's length, below his eyes
         Vector3 eye = g.head.position + fwd * 0.05f;
         float reach = CpSm(t / 0.30f), bring = CpSm((t - 0.32f) / 0.40f), read = CpSm((t - 0.60f) / 0.30f);
         if (cpRelT < 0f && t > 1.35f) cpRelT = t;   // v337: his release was never heard of for every spell: after the read he thrusts the book anyway
@@ -269,14 +273,13 @@ public static partial class DramatisPersonae
         }
 
         // where the paw goes
-        Vector3 hold = readPt + (tgt - readPt).normalized * 0.34f * thrust + up * 0.10f * thrust;   // v337: a real thrust, arm out at the mark
+        Vector3 hold = readPt;   // v345: the book stays open in his paw; the rod throws the spell (below)
         Vector3 p = Vector3.Lerp(palm.position, backPt, reach);
         p = Vector3.Lerp(p, hold, bring);
         p = Vector3.Lerp(p, backPt, stow);
         // the open book faces his eyes (on the thrust: the mark), its top edge away from him
         Vector3 bookAt = Vector3.Lerp(readPt, hold, 1f);
-        Vector3 n = Vector3.Lerp((eye - bookAt).normalized, (bookAt - tgt).normalized * -1f, thrust * 0.6f).normalized;
-        n = Vector3.Lerp(n, (eye - bookAt).normalized, 0f);
+        Vector3 n = (eye - bookAt).normalized;   // v345: never turned to the mark (it flipped)
         Vector3 s = fwd * 0.85f + up * 0.35f;
         Quaternion want = Quaternion.LookRotation(n, s) * Quaternion.Inverse(Quaternion.LookRotation(CP_PAGE_N, CP_SPINE));
         float rotW = w * bring * (1f - stow);
@@ -287,11 +290,27 @@ public static partial class DramatisPersonae
         TwoBoneIK(up1, fore, palm, p, pole, w);
         palm.rotation = Quaternion.Slerp(palm.rotation, want, rotW);
 
-        // hunched over the pages, the head following the lines; on the release, up at the mark
+        // v345: the rod throws the spell: after the read his right arm drives the rod out at the mark, a burst of rot
+        // at its end, and back to his side
+        if (thrust > 0.001f)
+        {
+            Transform rUp = g.r[1], rFore = g.r[3], rPalm = g.r[5];
+            Vector3 sh = rUp.position, toT = tgt - sh; toT.y *= 0.5f;
+            Vector3 aimDir = toT.sqrMagnitude > 1e-4f ? toT.normalized : fwd;
+            Vector3 rp = sh + aimDir * 0.50f + up * 0.12f;
+            TwoBoneIK(rUp, rFore, rPalm, Vector3.Lerp(rPalm.position, rp, thrust), rFore.position + right * 0.30f - up * 0.20f, w * thrust);
+            if (!cpSlam && thrust > 0.85f)
+            {
+                cpSlam = true;
+                Fx("fx_skill_death_stench_effect_01", rPalm.position + aimDir * 0.45f + up * 0.25f);
+                Log("cast pose: Skrolk throws the spell with his rod"); TestSeen("skrolk_rod_throw");
+            }
+        }
+
+        // reading the pages, the head following the lines; on the release, up at the mark
         float scan = Mathf.Sin((t - 0.6f) * 1.6f) * 5f, look = read * (1f - thrust) * (1f - shut);
-        float pitch = 26f * look + 4f * reach * (1f - bring) - 10f * thrust;
+        float pitch = 30f * look + 4f * reach * (1f - bring) - 10f * thrust;
         float yaw = scan * look - 25f * reach * (1f - bring) + CpYawTo(g.head, fwd, tgt, 35f) * thrust;
-        CpTurn(g.sp3, right, 7f * look * w);
         CpHead(g, right, up, pitch * w, yaw * w);
 
         // the pages glow
