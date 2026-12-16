@@ -39,7 +39,8 @@ public static partial class DramatisPersonae
         // v187: stealth knows stealth: a Deathmaster (or any stealthy legend) rolls to see through another's veil like
         // every legend does (it was skipped while Snikch only ever fought on one side)
         if (target != null && target.unit != null && !IsShadowed(target.unit)) return true;   // v239: nothing to spot in plain sight: no roll, no line
-        if (viewer == null || target == null || viewer.unit == null || viewer == target || !CanSpot(viewer.unit, target.unit)) return false;
+        if (viewer == null || target == null || viewer.unit == null || viewer == target) return false;
+        bool can = CanSpot(viewer.unit, target.unit);   // v358: everyone else still gets the floor chance (veil_sight_floor)
         if (HasFile(PersonaDir + "disable_veil_sight.txt")) return false;
         float dist; if (!OosInReach(viewer, target, out dist)) return false;   // v219: only from within half his sight
         int turn = Turn();
@@ -51,9 +52,11 @@ public static partial class DramatisPersonae
         // v188 Shadow Calls to Shadow: a shadow-walker knows the tricks of his own craft: twice the eye, twice the cap
         bool kin = IsShadowWalker(viewer.unit);
         float chance = Mathf.Min(per * (lite ? 0.33f : 0.10f) * (kin ? 2f : 1f), (lite ? 30f : CODE["veil_sight_cap"].lo) * (kin ? CODE["veil_sight_cap_kin"].lo / (float)CODE["veil_sight_cap"].lo : 1f));
+        chance = can ? Mathf.Max(chance, CODE["veil_sight_floor"].lo) : CODE["veil_sight_floor"].lo;   // v358: no eye is ever wholly blind
         bool seen = UnityEngine.Random.Range(0f, 100f) < chance;
         veilRolled[key] = turn; veilSeen[key] = seen;
-        CLog(GlimpseLine(viewer, target, seen, kin), viewer, target);   // v227: worded for who looks and who hides
+        if (!can) TestSeen("veil_floor_roll");
+        if (can || seen) CLog(GlimpseLine(viewer, target, seen, kin), viewer, target);   // v227: worded for who looks and who hides (v358: common eyes only when they see)
         if (veilSightLogs++ < 30) Log("veil sight: " + viewer.unit.Name + (viewer.IsPlayed() ? "" : " (enemy)") + " (perception " + per + "%, " + chance.ToString("0.#") + "% chance" + (lite ? ", lite" : "") + ") " + (seen ? "SPOTS " + target.unit.Name : "sees nothing") + " on turn " + turn);
         return seen;
     }
@@ -190,7 +193,7 @@ public static partial class DramatisPersonae
         {
             UnitController o = eng[i];
             if (o == null || o.unit == null || !o.unit.IsAvailable()) continue;
-            if (CanSpot(o.unit, owner.unit) && !HiddenFrom(o, owner)) return;   // someone who can see him has eyes on him
+            if (!HiddenFrom(o, owner)) return;   // someone who sees him has eyes on him (v358: anyone may, by the floor chance)
         }
         if (fExtraOff == null)
         {

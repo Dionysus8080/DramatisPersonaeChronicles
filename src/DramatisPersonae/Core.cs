@@ -2359,30 +2359,58 @@ public static partial class DramatisPersonae
             uc.criticalHit = true; def.criticalHit = true;
             PandoraSingleton<NoticeManager>.Instance.SendNotice(Notices.RETROACTION_TARGET_DAMAGE, def, num, true);
             StabHideDamage(def);   // v269: no number: the blades do not count wounds, they end the mark
-            uc.IncrementDamageDoneStats(def.unit, Mathf.Max(0, def.unit.CurrentWound), true);   // the stats keep what he truly had left
-            if (!IsTestDummy(def.unit)) def.unit.CurrentWound = 0;
+            int hpBefore = Mathf.Max(0, def.unit.CurrentWound);
+            int left = IsTestDummy(def.unit) ? 0 : StabSurvives(hpBefore);   // v358: a towering mark may cling to a sliver of life
+            uc.IncrementDamageDoneStats(def.unit, hpBefore - left, true);   // the stats keep what he truly had left
+            if (!IsTestDummy(def.unit)) def.unit.CurrentWound = left;
             def.lastActionWounds -= num;
-            def.flyingLabel = "ASSASSINATED";
+            def.flyingLabel = left > 0 ? "BARELY STANDING" : "ASSASSINATED";
             uc.TriggerEnchantments(EnchantmentTriggerId.ON_DAMAGE);
             def.TriggerEnchantments(EnchantmentTriggerId.ON_DAMAGE_RECEIVED);
             uc.TriggerEnchantments(EnchantmentTriggerId.ON_MELEE_DAMAGE);
             def.TriggerEnchantments(EnchantmentTriggerId.ON_MELEE_DAMAGE_RECEIVED);
             bool dummy = IsTestDummy(def.unit);   // v268: the DEV test battle's durable foes take the whole strike and stand
             if (dummy) { def.unit.CurrentWound = def.unit.GetAttribute(AttributeId.WOUND); def.flyingLabel = "ASSASSINATED (TEST DUMMY)"; Log("TEST BATTLE: Shadow Stab on a durable foe: " + def.unit.Name + " stands"); TestSeen("key:stab_dummy"); }
-            else def.unit.CurrentWound = 0;   // nothing saves him: re-zero after any on-damage effects
+            else def.unit.CurrentWound = left;   // nothing else saves him: re-set after any on-damage effects
             PandoraSingleton<NoticeManager>.Instance.SendNotice(Notices.UNIT_ATTRIBUTES_CHANGED, def.unit);
-            if (!dummy) def.CheckOutOfAction(uc);
+            if (!dummy && left <= 0) def.CheckOutOfAction(uc);
             PandoraSingleton<MissionManager>.Instance.MissionEndData.UpdateUnit(def);
             PandoraSingleton<MissionManager>.Instance.MissionEndData.UpdateUnit(uc);
             PandoraSingleton<NoticeManager>.Instance.SendNotice(Notices.UNIT_ATTRIBUTES_CHANGED, def.unit);
-            Log("Shadow Stab: " + def.unit.Name + " assassinated (" + num + " wounds)");
-            CLog(SkN(SHADOW_STAB_SKILL, "Shadow Stab") + ": all three of " + CN(uc) + "'s blades drive home. " + CN(def) + (dummy ? " would be taken Out of Action (test dummy: stands)." : " is taken Out of Action."), uc, def);
+            Log("Shadow Stab: " + def.unit.Name + (left > 0 ? " survives with " + left + " of " + hpBefore + " wounds" : " assassinated (" + num + " wounds)"));
+            CLog(SkN(SHADOW_STAB_SKILL, "Shadow Stab") + ": all three of " + CN(uc) + "'s blades drive home. " + CN(def) + (dummy ? " would be taken Out of Action (test dummy: stands)." : left > 0 ? " is so vast that he clings to life by a thread (" + left + " wounds left)." : " is taken Out of Action."), uc, def);
+            if (dummy) StabSurvivesTest();
             // v157: the wound is worked out before the swing starts, so the tail lunge is timed from the strike's launch
             StabRestoreTail(); stabTail = uc; stabVictim = def; stabImpactDone = false; stabLogStart = false; stabLogPeak = false; stabExtra = 0f; stabLogHold = false; stabLock = false;
             stabT0 = (stabLaunchFor == uc && Time.time - stabLaunchT < 3f) ? stabLaunchT + STAB_TAIL_DELAY : Time.time + STAB_TAIL_DELAY;
             return true;
         }
         catch (Exception e) { Debug.LogError("[Personae] Shadow Stab failed, normal damage used: " + e); return false; }
+    }
+
+    // v358: Shadow Stab on a towering mark (Core: made for the boss fights of later volumes). Past stab_big_hp wounds,
+    // every stab_step_hp more is one tier: tier k keeps at most k x stab_big_left % of his wounds; the chance of
+    // nothing left drops 10 points a tier (60% at tier 1, never below 10%) and the roll leans less hard towards zero.
+    static int StabTier(int hp) { return hp <= CODE["stab_big_hp"].lo ? 0 : 1 + (hp - CODE["stab_big_hp"].lo - 1) / CODE["stab_step_hp"].lo; }
+    static int StabSurvives(int hp)
+    {
+        int k = StabTier(hp);
+        if (k <= 0) return 0;
+        float none = Mathf.Max(0.1f, 0.6f - 0.1f * (k - 1));
+        float max = Mathf.Min(50f, k * CODE["stab_big_left"].lo);
+        float e = Mathf.Max(1f, 3.5f - 0.5f * k);   // tier 1: u^3, tier 2: u^2.5 ... tier 5 and up: even
+        float pct = UnityEngine.Random.value < none ? 0f : max * Mathf.Pow(UnityEngine.Random.value, e);
+        int left = Mathf.Clamp(Mathf.FloorToInt(hp * pct / 100f), 0, hp - 1);
+        Log("Shadow Stab vs a towering mark (" + hp + " wounds, tier " + k + ": up to " + max + "%, " + Mathf.RoundToInt(none * 100) + "% none): " + pct.ToString("0.00") + "% rolled, " + left + " left");
+        TestSeen("stab_big_roll");
+        return left;
+    }
+    // DEV test battle: the dummies are small, so each stab on one also rolls the first four tiers and logs them
+    static void StabSurvivesTest()
+    {
+        string r = "";
+        for (int k = 1; k <= 4; k++) { int hp = CODE["stab_big_hp"].lo + CODE["stab_step_hp"].lo * k - 250; r += (k > 1 ? ", " : "") + hp + " wounds keeps " + StabSurvives(hp); }
+        Log("TEST BATTLE: Shadow Stab towering marks: " + r);
     }
 
     // hook: UnitMenuController.LaunchAction start: right blade, then left blade, then the finisher
