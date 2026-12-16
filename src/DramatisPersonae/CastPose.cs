@@ -217,6 +217,28 @@ public static partial class DramatisPersonae
         }
         for (int i = 0; i < cpHoldB.Count; i++) if (cpHoldB[i] != null) cpHoldB[i].localRotation = Quaternion.Slerp(cpHoldB[i].localRotation, cpHoldQ[i], w);
     }
+    // v360: the game's sheathe/cast clip was only noticed once it led the blend (TopClip), so for most of a second its
+    // deep bow and the staff swung over his back showed before our pose took him. Now any layer, current or next
+    // state, with a clip other than his stance clip (idle, turning or stepping aside) at even a sliver of weight starts it.
+    static string CpCastClip(Animator an)
+    {
+        try
+        {
+            for (int l = 0; l < an.layerCount; l++)
+            {
+                foreach (AnimatorClipInfo[] set in new[] { an.GetCurrentAnimatorClipInfo(l), an.GetNextAnimatorClipInfo(l) })
+                    foreach (AnimatorClipInfo c in set)
+                    {
+                        if (c.clip == null || c.weight < 0.02f) continue;
+                        string n = c.clip.name, lo = n.ToLower();
+                        if (n == cpStartClip || lo.Contains("idle") || lo.Contains("turn") || lo.Contains("walk") || lo.Contains("run") || lo.Contains("strafe")) continue;
+                        return n + " (layer " + l + ", weight " + c.weight.ToString("0.00") + ")";
+                    }
+            }
+        }
+        catch { }
+        return "";
+    }
     static bool CastPoseLateUpdate(UnitController uc)
     {
         if (cpUnit == null || uc != cpUnit) return false;
@@ -225,8 +247,8 @@ public static partial class DramatisPersonae
         CpRig g = CpRigFor(uc);
         if (!cpGo)
         {   // v337: chosen is not cast: wait (while the player aims) until his casting clip begins
-            string c = uc.animator != null ? TopClip(uc.animator) : "";
-            if (c != cpStartClip && !c.ToLower().Contains("idle") && c.Length > 0) { cpGo = true; cpT0 = Time.time; cpRelT = -1f; Log("cast pose: starts with his clip " + c); }
+            string c = uc.animator != null ? CpCastClip(uc.animator) : "";   // v360: the first trace of the cast clip, not once it leads the blend
+            if (c.Length > 0) { cpGo = true; cpT0 = Time.time; cpRelT = -1f; Log("cast pose: starts with his clip " + c); TestSeen("cast_early_start"); }
             else if (Time.time - cpT0 > 30f || (uc.unit != null && uc.unit.Status == UnitStateId.OUT_OF_ACTION)) { CastRestore(); return false; }
             else return false;
         }
