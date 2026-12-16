@@ -56,12 +56,42 @@ public static partial class DramatisPersonae
         }, () => { if (holder != null) holder.loaded = true; }));
     }
 
-    // SpellCurse.Enter: the spell has landed; one shade for every foe it struck
+    // v371: the damage lands at the release (the game's projectile hit), but SpellCurse only comes at the end of the
+    // cast sequence, well after: the shades are now sent from Thanquol's cast pose, timed so each blade meets its foe
+    // at the release. SpellCurse stays the fallback (cast pose off, or another caster).
+    static bool thirteenEarly; public static float shadeClipLen = 1.3f; const float SHADE_APPEAR = 0.3f, SHADE_HIT_AT = 0.45f; public const float SHADE_APPEAR_PUB = SHADE_APPEAR, SHADE_HIT_AT_PUB = SHADE_HIT_AT;
+    static System.Reflection.FieldInfo scSuccess;
+    public static void ThirteenEarly(UnitController uc, float t, float predRel, bool fresh)
+    {
+        if (fresh) thirteenEarly = false;
+        if (thirteenEarly || uc == null || uc.unit == null || !ShadesOn() || uc.CurrentAction == null || uc.CurrentAction.skillData == null) return;
+        ShadeCall call = CallOf((int)uc.CurrentAction.skillData.Id); if (call == null) return;
+        if (t < predRel - (SHADE_APPEAR + shadeClipLen * SHADE_HIT_AT)) return;
+        thirteenEarly = true;
+        bool ok = true;
+        try
+        {
+            object st = uc.StateMachine.GetState(28);
+            if (scSuccess == null) scSuccess = typeof(SpellCasting).GetField("spellSuccess", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            if (st != null && scSuccess != null) ok = (bool)scSuccess.GetValue(st);
+        }
+        catch { }
+        if (!ok) { Log("Dreaded Thirteenth: the spell fails, no shades"); return; }
+        SendShades(uc, call, true);
+    }
+
+    // SpellCurse.Enter: the spell has landed; one shade for every foe it struck (unless the cast pose sent them already)
     static void ThirteenLands(UnitController uc)
     {
         if (uc == null || uc.unit == null || !ShadesOn()) return;
+        if (thirteenEarly) { thirteenEarly = false; return; }
         ShadeCall call = CallOf((int)uc.currentSpellId); if (call == null) return;
         if (!uc.currentSpellSuccess) return;
+        SendShades(uc, call, false);
+    }
+
+    static void SendShades(UnitController uc, ShadeCall call, bool early)
+    {
         List<UnitController> foes = new List<UnitController>();
         int team = TeamOf(uc);
         try { if (uc.defenders != null) foreach (UnitController d in uc.defenders) if (d != null && d != uc && d.unit != null && TeamOf(d) != team && !foes.Contains(d)) foes.Add(d); } catch { }
@@ -73,13 +103,13 @@ public static partial class DramatisPersonae
             ThirteenShade s = shadePool.Find(x => !x.busy && x.call == call);
             if (s == null) LoadShade(uc, call);   // arrives a moment late: Strike waits for it
             if (s == null) { ShadeLater(uc, foes[i], i); continue; }
-            s.Strike(uc, foes[i], i * 0.15f); used++;
+            s.Strike(uc, foes[i], i * 0.06f); used++;
         }
         CLog(foes.Count == 1
             ? "A " + call.name + " steps out of the dark beside " + CN(foes[0]) + ", strikes once and is gone."
             : call.name + " step out of the dark beside " + foes.Count + " foes, strike once each and are gone.", uc);
         TestSeen("th_shades");
-        if (shadeLogs++ < 6) Log("Dreaded Thirteenth: " + foes.Count + " shade(s) sent, " + used + " ready, " + shadePool.Count + " in the pool");
+        if (shadeLogs++ < 6) Log("Dreaded Thirteenth: " + foes.Count + " shade(s) sent" + (early ? " (timed to the release)" : "") + ", " + used + " ready, " + shadePool.Count + " in the pool");
     }
 
     // the pool was short: the shade loading for this foe strikes as soon as it is ready
@@ -134,6 +164,24 @@ public static partial class DramatisPersonae
     }
 
     public static void GhostlyHook(GameObject go) { try { Ghostly(go); } catch (Exception e) { Log("Dreaded Thirteenth: ghost look failed: " + e.Message); } }
+    // v371 sensor: how far each blade lands from the damage (the release, when the game applies the spell's damage)
+    static float shadeRelAt = -100f; static readonly List<float> shadeHitAt = new List<float>();
+    static void ShadeTimingRelease()
+    {
+        shadeRelAt = Time.time;
+        foreach (float h in shadeHitAt) ShadeTimingLog(h - shadeRelAt);
+        shadeHitAt.Clear();
+    }
+    static void ShadeTimingHit()
+    {
+        if (Time.time - shadeRelAt < 6f) ShadeTimingLog(Time.time - shadeRelAt);
+        else { shadeHitAt.RemoveAll(h => Time.time - h > 6f); shadeHitAt.Add(Time.time); }
+    }
+    static void ShadeTimingLog(float d)
+    {
+        Log("Dreaded Thirteenth timing: a blade met its foe " + Mathf.Abs(d).ToString("0.00") + " s " + (d < 0f ? "BEFORE" : "after") + " the damage");
+        TestSeen("thirteen_timing");
+    }
     public static void ShadeError(Exception e) { shadesFailed = true; Debug.LogError("[Personae] thirteenth shades off: " + e); }
     public static void ShadeLog(string s) { if (shadeLogs++ < 12) Log(s); }
     public static void ShadeReadyHook(ThirteenShade s) { try { ShadeReady(s); } catch (Exception e) { ShadeError(e); } }
@@ -157,6 +205,7 @@ public static partial class DramatisPersonae
             NurglePlay(squelchClip, chest, foe, 0.6f, 1.05f);
             sp = FindDeep(foe.transform, "rig_spine2") ?? FindDeep(foe.transform, "rig_spine1");
             Log("Dreaded Thirteenth: a halberd lands on " + foe.unit.Name);
+            ShadeTimingHit();
             TestSeen("thirteen_hit");
         }
         catch (Exception e) { Log("Dreaded Thirteenth hit: " + e.Message); }
@@ -169,8 +218,8 @@ public class ThirteenShade : MonoBehaviour
 {
     public UnitMenuController umc; public bool loaded, busy; public DramatisPersonae.ShadeCall call;
     UnitController foe; float t0 = -1f, delay; AnimationClip clip; Animator an; bool shown, gone, readySent, hit; Transform foeSp; float hitT = -1f; Vector3 hitAxis; bool useAnim, swingOn; int stateHash;
-    const float APPEAR = 0.3f, LINGER = 0.15f, FADE = 1.2f;
-    const float HIT_AT = 0.45f;   // where in the halberd's swing the blade meets the foe
+    const float APPEAR = DramatisPersonae.SHADE_APPEAR_PUB, LINGER = 0.15f, FADE = 1.2f;
+    const float HIT_AT = DramatisPersonae.SHADE_HIT_AT_PUB;   // where in the halberd's swing the blade meets the foe
 
     // the foe jolts back from the blow and recovers (on top of whatever the game plays for him)
     void LateUpdate()
@@ -192,6 +241,7 @@ public class ThirteenShade : MonoBehaviour
         t0 = Time.time + delay;
         an = GetComponent<Animator>();
         clip = DramatisPersonae.ShadeClipHook(an);
+        if (clip != null) DramatisPersonae.shadeClipLen = clip.length;
         if (clip == null) DramatisPersonae.ShadeLog("Dreaded Thirteenth: no halberd strike found on the shade, it stands its ground instead");
     }
 

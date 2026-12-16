@@ -104,7 +104,7 @@ public static partial class DramatisPersonae
         Log("cast pose: chosen during clip " + cpStartClip + (cpGo ? ", starts now" : ", waits for the cast"));
         cpStanceB.Clear(); cpStanceQ.Clear(); cpHoldB.Clear(); cpHoldQ.Clear();
         if (!cpGo) CpTakeStance(owner);   // v346: still in his idle: this is the stance he casts in
-        cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1; cpRiseFx = false; cpFootFix = 0f; cpFlatLogged = false;
+        cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1; cpRiseFx = false; cpFootFix = 0f; cpFlatLogged = false; cpThirteenSeen = false;
         Log("cast pose: " + (cpSkrolk ? "Skrolk reaches for the Liber" : "Thanquol takes his snuff") + " (spell " + B((int)action.skillData.Id) + ")");
         if (cpSkrolk) CLog(CN(owner) + " unbuckles the Liber Bubonicus from his back and reads the rot aloud.", owner);
         else CLog(CN(owner) + " snorts a pinch of raw warpstone. His eyes burn green.", owner);
@@ -121,6 +121,7 @@ public static partial class DramatisPersonae
         try
         {
             if (uc == null || uc != cpUnit || !cpGo || cpRelT >= 0f) return;
+            ShadeTimingRelease();   // v371
             cpRelT = Time.time - cpT0;
             if (cpRelT > 1.6f && cpRelT < 7f) cpPredRel = cpRelT;   // v365: the next wind-up is timed to this one
             Log("cast pose: the spell is released at " + cpRelT.ToString("0.00") + " s"); TestSeen("cast_release_heard");
@@ -510,7 +511,7 @@ public static partial class DramatisPersonae
     //     crouch, head snapping forward to glare at the mark; a burst of warp and dust at the staff's foot.
     //   then he rises out of it, breathing hard, back into his stance.
     static Transform cpSp1, cpSp2, cpLegL1, cpLegL2, cpLegL3, cpLegR1, cpLegR2, cpLegR3; static UnitController cpBonesFor;
-    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f; static bool cpFlatLogged;
+    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f; static bool cpFlatLogged, cpThirteenSeen;
     static void ThanquolSnuff(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
         if (cpBonesFor != uc)
@@ -563,6 +564,7 @@ public static partial class DramatisPersonae
         // and trembling as the power builds; just before the release he heaves it higher and back, arched, and the slam
         // swings it upright and drives it down butt first
         float predR = cpRelT >= 0f ? cpRelT : cpPredRel;
+        try { ThirteenEarly(uc, t, predR, !cpThirteenSeen); cpThirteenSeen = true; } catch (Exception e) { ShadeError(e); }   // v371
         float wind = CpSm((t - (predR - 0.45f)) / 0.32f) * (1f - slam) * rise;
         float pulse = Mathf.Repeat((t - 1.0f) * 1.5f, 1f);
         float jab = Mathf.Exp(-pulse * 7f) * CpSm(pulse / 0.05f) * rise * (1f - wind);
