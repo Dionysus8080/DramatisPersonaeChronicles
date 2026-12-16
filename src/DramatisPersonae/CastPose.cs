@@ -102,6 +102,8 @@ public static partial class DramatisPersonae
         cpGo = false; cpStartClip = owner.animator != null ? TopClip(owner.animator) : "";   // v337: the clock starts when he really casts
         if (cpStartClip.Length > 0 && !cpStartClip.ToLower().Contains("idle")) cpGo = true;   // already in his casting clip: start now
         Log("cast pose: chosen during clip " + cpStartClip + (cpGo ? ", starts now" : ", waits for the cast"));
+        cpStanceB.Clear(); cpStanceQ.Clear(); cpHoldB.Clear(); cpHoldQ.Clear();
+        if (!cpGo) CpTakeStance(owner);   // v346: still in his idle: this is the stance he casts in
         cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1;
         Log("cast pose: " + (cpSkrolk ? "Skrolk reaches for the Liber" : "Thanquol takes his snuff") + " (spell " + B((int)action.skillData.Id) + ")");
         if (cpSkrolk) CLog(CN(owner) + " unbuckles the Liber Bubonicus from his back and reads the rot aloud.", owner);
@@ -134,9 +136,18 @@ public static partial class DramatisPersonae
         for (int i = 0; i < 6; i++) { yield return g.r[i]; yield return g.l[i]; }
         yield return g.neck; yield return g.head; yield return g.sp3; yield return g.mouth; yield return g.wr;
     }
+    // v346: every held bone is tracked (not only the arms and head): on a frame the animator skipped, a bone of ours
+    // still held our own last pose, and the turns laid on it (spine, hips) doubled: the flicker
+    static readonly List<Transform> cpTracked = new List<Transform>();
+    static IEnumerable<Transform> CpTracked(CpRig g)
+    {
+        if (cpHoldB.Count == 0) return CpBones(g);
+        if (cpTracked.Count == 0) { cpTracked.AddRange(cpHoldB); foreach (Transform b in CpBones(g)) if (b != null && !cpTracked.Contains(b)) cpTracked.Add(b); }
+        return cpTracked;
+    }
     static void CpFromAnimator(CpRig g)
     {
-        foreach (Transform b in CpBones(g))
+        foreach (Transform b in CpTracked(g))
         {
             if (b == null) continue;
             Quaternion w, a;
@@ -147,31 +158,57 @@ public static partial class DramatisPersonae
     }
     static void CpRemember(CpRig g)
     {
-        foreach (Transform b in CpBones(g)) if (b != null) cpWrote[b] = b.localRotation;
+        foreach (Transform b in CpTracked(g)) if (b != null) cpWrote[b] = b.localRotation;
     }
     // v334b: his upper body is held in the pose he had when the cast began (his stance), weighted in and out with the
     // read: only our own motion shows, never the game's casting gesture underneath (it made his head wobble)
     static readonly List<Transform> cpHoldB = new List<Transform>(); static readonly List<Quaternion> cpHoldQ = new List<Quaternion>();
     static Transform cpPelvis; static Quaternion cpPelvisQ; static Vector3 cpPelvisP;
+    static readonly List<Transform> cpStanceB = new List<Transform>(); static readonly List<Quaternion> cpStanceQ = new List<Quaternion>();
+    static Quaternion cpStancePQ; static Vector3 cpStancePP;
+    static void CpWholeSkeleton(UnitController uc, List<Transform> into)
+    {
+        into.Clear();
+        foreach (Transform b in uc.animator.transform.GetComponentsInChildren<Transform>(true))
+        {
+            string n = b.name.ToLower();
+            if (!n.StartsWith("rig_") || n.StartsWith("rig_tail") || n.StartsWith("rig_weapon") || n.Contains("staff") || n.Contains("chain")
+                || n.Contains("bell") || n.Contains("link") || n.Contains("censer") || n.Contains("cloth") || n == "rig_pelvis") continue;
+            bool underWeapon = false;
+            for (Transform p = b.parent; p != null && p != uc.animator.transform; p = p.parent) if (p.name.ToLower().StartsWith("rig_weapon") || p.name.ToLower().StartsWith("rig_tail")) { underWeapon = true; break; }
+            if (!underWeapon) into.Add(b);
+        }
+    }
+    // v346: his stance, taken when the spell is chosen (he is still in his idle)
+    static void CpTakeStance(UnitController uc)
+    {
+        cpStanceB.Clear(); cpStanceQ.Clear();
+        try
+        {
+            CpWholeSkeleton(uc, cpStanceB);
+            foreach (Transform b in cpStanceB) cpStanceQ.Add(b.localRotation);
+            Transform pv = FindDeep(uc.animator.transform, "rig_pelvis");
+            if (pv != null) { cpStancePQ = Quaternion.Inverse(uc.transform.rotation) * pv.rotation; cpStancePP = uc.transform.InverseTransformPoint(pv.position); }
+        }
+        catch (Exception e) { cpStanceB.Clear(); cpStanceQ.Clear(); Log("cast pose: stance not taken: " + e.Message); }
+    }
     static void CpHold(UnitController uc, CpRig g, float w)
     {
         if (cpHoldB.Count == 0)
         {
-            foreach (Transform b in CpBones(g)) if (b != null) cpHoldB.Add(b);
-            foreach (string n in new[] { "rig_spine1", "rig_spine2" }) { Transform b = FindDeep(uc.animator.transform, n); if (b != null) cpHoldB.Add(b); }
-            // v343: the whole body is ours: the hips are held in the unit's own frame (the game's clip tips the skeleton
-            // from above them), and every leg bone in its stance
+            // v346: the whole skeleton (every rig bone but the tail and what hangs from the weapon), in the stance he had
+            // when the spell was chosen (his idle), not the first frame of the game's sheathe/cast clip
+            bool fromIdle = cpStanceB.Count > 0;
+            if (fromIdle) { cpHoldB.AddRange(cpStanceB); cpHoldQ.AddRange(cpStanceQ); }
+            else { CpWholeSkeleton(uc, cpHoldB); foreach (Transform b in cpHoldB) cpHoldQ.Add(b.localRotation); }
             cpPelvis = FindDeep(uc.animator.transform, "rig_pelvis");
             if (cpPelvis != null)
             {
-                cpPelvisQ = Quaternion.Inverse(uc.transform.rotation) * cpPelvis.rotation;
-                cpPelvisP = uc.transform.InverseTransformPoint(cpPelvis.position);
-                foreach (Transform b in cpPelvis.GetComponentsInChildren<Transform>(true))
-                    if (b.name.IndexOf("Leg", StringComparison.OrdinalIgnoreCase) >= 0 || b.name.IndexOf("Foot", StringComparison.OrdinalIgnoreCase) >= 0 || b.name.IndexOf("Toe", StringComparison.OrdinalIgnoreCase) >= 0)
-                        if (!cpHoldB.Contains(b)) cpHoldB.Add(b);
+                if (fromIdle) { cpPelvisQ = cpStancePQ; cpPelvisP = cpStancePP; }
+                else { cpPelvisQ = Quaternion.Inverse(uc.transform.rotation) * cpPelvis.rotation; cpPelvisP = uc.transform.InverseTransformPoint(cpPelvis.position); }
             }
-            for (int i = 0; i < cpHoldB.Count; i++) cpHoldQ.Add(cpHoldB[i].localRotation);
-            Log("cast pose: " + (cpSkrolk ? "Skrolk" : "Thanquol") + " held in his stance, hips in his own frame" + (cpPelvis != null ? "" : " (no hips found)") + " (" + cpHoldB.Count + " bones)"); TestSeen("cast_hold");
+            cpTracked.Clear();
+            Log("cast pose: " + (cpSkrolk ? "Skrolk" : "Thanquol") + " held in his stance, hips in his own frame" + (cpPelvis != null ? "" : " (no hips found)") + " (" + cpHoldB.Count + " bones, whole skeleton, stance from " + (fromIdle ? "his idle " + cpStartClip : "the cast's first frame") + ")"); TestSeen("cast_hold");
         }
         if (cpPelvis != null)
         {
@@ -516,7 +553,7 @@ public static partial class DramatisPersonae
         cpLight = null; cpBack = null; cpBackFull = null; cpSwapped = false; cpUnit = null;
         try { foreach (var kv in cpAnim) if (kv.Key != null) kv.Key.localRotation = kv.Value; } catch { }   // v332: hand the bones back as the animator left them
         cpAnim.Clear(); cpWrote.Clear(); cpStale = 0; cpStaleLogged = false;
-        cpHoldB.Clear(); cpHoldQ.Clear(); cpPelvis = null;
+        cpHoldB.Clear(); cpHoldQ.Clear(); cpPelvis = null; cpTracked.Clear();
     }
 
     // ---- sounds
