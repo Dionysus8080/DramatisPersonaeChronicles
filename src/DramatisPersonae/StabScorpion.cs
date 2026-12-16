@@ -43,6 +43,7 @@ public static partial class DramatisPersonae
             ScorpionRestore();
             zsUnit = uc; zsVictim = null; zsT0 = Time.time; zsEndT = -1f; zsSnap = true;
             zsImpact = zsRip = zsFlick = zsWhoosh = zsLogPeak = false;
+            SnCloakCalm(uc, 6f);
             Log("scorpion strike: coil");
             if (zsShing == null) zsShing = MakeShing();
             NurglePlay(zsShing, uc.transform.position + Vector3.up * 1.0f, uc, 0.55f, 1f);

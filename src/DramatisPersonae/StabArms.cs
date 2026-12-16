@@ -80,9 +80,55 @@ public static partial class DramatisPersonae
             if (SaRig(uc) == null) { saFailed = true; Log("stab arms: arm bones not found, off"); return; }
             int per = Mathf.Max(1, uc.unit.AttackPerAction);
             saUnit = uc; saT0 = Time.time; saEndT = -1f; saStrike = uc.attackUsed; saFinal = uc.attackUsed >= per - 1; saSnap = true;
+            SnCloakCalm(uc, 5f);
             Log("stab arms: strike " + (saStrike + 1) + "/" + per + (saFinal ? " finisher: both blades + tail" : saStrike % 2 == 0 ? " right blade" : " left blade"));
         }
         catch (Exception e) { saFailed = true; Debug.LogError("[Personae] stab arms launch: " + e); }
+    }
+
+    // v357: the cloak's cloth physics overshot on the lunge (a sharp black shard whipped out behind him for a few frames):
+    // while a stab plays its swing is cut to 30%, with extra damping; restored 1 s after the last stab move ends
+    static readonly Dictionary<int, float[]> snCloakOrig = new Dictionary<int, float[]>();
+    static readonly Dictionary<int, float> snCloakDamp = new Dictionary<int, float>();
+    static UnitController snCloakUnit; static float snCloakUntil;
+    const float SN_CLOAK_STAB_SWING = 0.30f;
+    static void SnCloakCalm(UnitController uc, float seconds)
+    {
+        try
+        {
+            if (uc == null || HasFile(SnikchDir + "disable_cloak_calm.txt")) return;
+            if (snCloakUnit != null && snCloakUnit != uc) SnCloakRestore();
+            Cloth[] cs = uc.GetComponentsInChildren<Cloth>(true); int n = 0;
+            foreach (Cloth c in cs)
+            {
+                if (c == null) continue;
+                ClothSkinningCoefficient[] k = c.coefficients; if (k == null || k.Length == 0) continue;
+                int id = c.GetInstanceID(); float[] o;
+                if (!snCloakOrig.TryGetValue(id, out o) || o.Length != k.Length) { o = new float[k.Length]; for (int j = 0; j < k.Length; j++) o[j] = k[j].maxDistance; snCloakOrig[id] = o; snCloakDamp[id] = c.damping; }
+                for (int j = 0; j < k.Length; j++) k[j].maxDistance = o[j] * SN_CLOAK_STAB_SWING;
+                c.coefficients = k; c.damping = Mathf.Max(snCloakDamp[id], 0.6f); n++;
+            }
+            if (snCloakUnit == null && n > 0) { Log("Snikch's cloak calmed for the stab (" + n + " cloth part(s), swing " + (int)(SN_CLOAK_STAB_SWING * 100) + "%)"); TestSeen("stab_cloak_calm"); }
+            snCloakUnit = n > 0 ? uc : null; snCloakUntil = Mathf.Max(snCloakUntil, Time.time + seconds);
+        }
+        catch (Exception e) { Debug.LogError("[Personae] Snikch cloak calm: " + e); }
+    }
+    static void SnCloakRestore()
+    {
+        UnitController uc = snCloakUnit; snCloakUnit = null; snCloakUntil = 0f;
+        if (uc == null) return;
+        try
+        {
+            foreach (Cloth c in uc.GetComponentsInChildren<Cloth>(true))
+            {
+                if (c == null) continue; int id = c.GetInstanceID(); float[] o; if (!snCloakOrig.TryGetValue(id, out o)) continue;
+                ClothSkinningCoefficient[] k = c.coefficients; if (k == null || k.Length != o.Length) continue;
+                for (int j = 0; j < k.Length; j++) k[j].maxDistance = o[j];
+                c.coefficients = k; float d; if (snCloakDamp.TryGetValue(id, out d)) c.damping = d;
+            }
+            Log("Snikch's cloak free again");
+        }
+        catch (Exception e) { Debug.LogError("[Personae] Snikch cloak restore: " + e); }
     }
 
     static float SaWeight(float t, bool fin)
@@ -183,6 +229,7 @@ public static partial class DramatisPersonae
 
     static void StabArmsLateUpdate(UnitController uc)
     {
+        if (snCloakUnit != null && Time.time > snCloakUntil && saUnit == null && zsUnit == null) SnCloakRestore();
         if (saFailed) return;
         if (saUnit == null) { SaLearnGuard(uc); return; }
         if (uc != saUnit) return;
