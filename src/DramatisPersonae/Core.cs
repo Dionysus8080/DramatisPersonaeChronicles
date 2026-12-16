@@ -2399,8 +2399,11 @@ public static partial class DramatisPersonae
         float none = Mathf.Max(0.1f, 0.6f - 0.1f * (k - 1));
         float max = Mathf.Min(50f, k * CODE["stab_big_left"].lo);
         float e = Mathf.Max(1f, 3.5f - 0.5f * k);   // tier 1: u^3, tier 2: u^2.5 ... tier 5 and up: even
+        bool immune = hp > CODE["stab_immune_hp"].lo;   // v359: past this no single stab can end him: he keeps at least 1%
+        if (immune) none = 0f;
         float pct = UnityEngine.Random.value < none ? 0f : max * Mathf.Pow(UnityEngine.Random.value, e);
-        int left = Mathf.Clamp(Mathf.FloorToInt(hp * pct / 100f), 0, hp - 1);
+        if (immune) pct = Mathf.Max(1f, pct);
+        int left = Mathf.Clamp(Mathf.FloorToInt(hp * pct / 100f), immune ? 1 : 0, hp - 1);
         Log("Shadow Stab vs a towering mark (" + hp + " wounds, tier " + k + ": up to " + max + "%, " + Mathf.RoundToInt(none * 100) + "% none): " + pct.ToString("0.00") + "% rolled, " + left + " left");
         TestSeen("stab_big_roll");
         return left;

@@ -34,6 +34,7 @@ public static partial class DramatisPersonae
         { "stab_big_hp", new TV(1500, 1500, false) },     // Shadow Stab: above this many wounds a mark may keep a sliver of life
         { "stab_big_left", new TV(2, 2, false) },         // ...at most this % of his wounds per tier (most often none)
         { "stab_step_hp", new TV(500, 500, false) },      // Shadow Stab: each this many wounds more is one more tier
+        { "stab_immune_hp", new TV(3000, 3000, false) },  // Shadow Stab: above this many wounds one stab never ends him (at least 1% kept)
         { "veil_sight_floor", new TV(1, 1, false) },      // stealth: every foe's least chance to spot a stealthed unit each turn (%)        // Shadow Stab: Terror test penalty (%)
         { "veil_sight_cap", new TV(10, 10, false) },
         { "persona_poison_resist", new TV(40, 40, false) }, // v224: the most a Persona's poison resistance counts against another Persona's poison (%)
