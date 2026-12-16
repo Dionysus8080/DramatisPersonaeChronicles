@@ -34,7 +34,7 @@ public static class InstallerCore
 {
     public const string Title = "Dramatis Personae Chronicles";
     public const string Volume = "Vol. 1: The Skaven";
-    public const string Version = "342";
+    public const string Version = "350";
     public const string OurDir = "mordheim_Data/StreamingAssets/DramatisPersonae";
     public const string InstallDir = OurDir + "/install";
     // v235: volumes. The shared engine (managed, db, localization, textures, asset_bundle, personae, install) sits at the
@@ -433,6 +433,95 @@ public static class InstallerCore
         string p = Path.Combine(pd, name);
         File.WriteAllText(p, "Written by the Dramatis Personae installer. Run the installer again to change it.\r\n");
         installed.Add(Rel(game, p));
+    }
+
+    // ---- v350: installing MMM itself, for players who do not have it yet. Only on the player's request, only when no
+    // MMM is in the game folder, and only from MMM 1.0.5 or 1.0.7 exactly as its authors released it (the player
+    // downloads it from MMM's own page: this installer never goes online and does not carry MMM). The game files MMM
+    // replaces are first copied to <game>\MMM_vanilla_backup (kept by our uninstaller; Steam's "Verify integrity of
+    // game files" also restores them).
+    public const string MmmPage = "https://www.moddb.com/mods/mordheim-monster-magic/downloads";
+    public const string MmmBackupDir = "MMM_vanilla_backup";
+    static readonly Dictionary<string, string> MmmDllMd5 = new Dictionary<string, string> {
+        { "764d6d6acf8982077b2c3988496ef40f", "1.0.7" }, { "32562c13c9e6be464cdbdc4e34da0302", "1.0.5" } };
+    // rel path under mordheim_Data/ -> reader; MMM's zip may wrap mordheim_Data in a top folder
+    static Dictionary<string, Func<byte[]>> MmmFiles(string source, out IDisposable keep)
+    {
+        var d = new Dictionary<string, Func<byte[]>>(StringComparer.OrdinalIgnoreCase); keep = null;
+        Action<string, Func<byte[]>> take = (path, read) =>
+        {
+            string p = path.Replace('\\', '/'); int i = p.IndexOf("mordheim_Data/", StringComparison.OrdinalIgnoreCase);
+            if (i < 0 || p.EndsWith("/")) return;
+            string rel = "mordheim_Data/" + p.Substring(i + "mordheim_Data/".Length);
+            if (!d.ContainsKey(rel)) d[rel] = read;
+        };
+        if (File.Exists(source) && source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            var z = ZipFile.OpenRead(source); keep = z;
+            foreach (var e in z.Entries) { var en = e; take(en.FullName, () => Read(en)); }
+        }
+        else if (Directory.Exists(source))
+            foreach (string f in Directory.GetFiles(source, "*", SearchOption.AllDirectories)) { string ff = f; take(ff, () => File.ReadAllBytes(ff)); }
+        else if (File.Exists(source))
+            throw new Exception(Path.GetFileName(source) + " is not a .zip. If MMM came as another kind of archive (.7z, .rar), unpack it first and pick the unpacked folder.");
+        else throw new Exception(source + " was not found.");
+        return d;
+    }
+    // which MMM version the source holds, or null (checked against the released DLLs, so nothing else gets installed)
+    public static string MmmVersionIn(string source)
+    {
+        IDisposable keep; var d = MmmFiles(source, out keep);
+        try
+        {
+            Func<byte[]> dll;
+            if (!d.TryGetValue(RDll, out dll) || !d.ContainsKey(RDb)) return null;
+            string v; return MmmDllMd5.TryGetValue(Md5(dll()), out v) ? v : null;
+        }
+        finally { if (keep != null) keep.Dispose(); }
+    }
+    public static void InstallMmm(string game, string source, Action<string> log, Action<int, int> progress)
+    {
+        if (!IsGameDir(game)) throw new Exception("Pick the Mordheim game folder first.");
+        if (HasMMM(game)) throw new Exception("MMM is already installed in this game folder: nothing to do.");
+        IDisposable keep; var d = MmmFiles(source, out keep);
+        try
+        {
+            Func<byte[]> dllR;
+            if (!d.TryGetValue(RDll, out dllR) || !d.ContainsKey(RDb))
+                throw new Exception(Path.GetFileName(source) + " does not hold MMM (no mordheim_Data with MMM's Assembly-CSharp.dll and database). Pick the zip downloaded from MMM's page, or its unpacked folder.");
+            string ver; byte[] dll = dllR();
+            if (!MmmDllMd5.TryGetValue(Md5(dll), out ver))
+                throw new Exception(Path.GetFileName(source) + " holds an MMM this installer does not know (it installs MMM 1.0.5 or 1.0.7 exactly as released). Download 1.0.7 from MMM's page.");
+            log("MMM " + ver + " found in " + Path.GetFileName(source) + " (" + d.Count + " files).");
+            // 1. back up every game file MMM replaces
+            string bk = Path.Combine(game, MmmBackupDir); int saved = 0;
+            foreach (string rel in d.Keys)
+            {
+                string dst = P(game, rel);
+                if (!File.Exists(dst)) continue;
+                string b = P(bk, rel);
+                if (File.Exists(b)) continue;   // an earlier backup keeps the first (vanilla) copy
+                Directory.CreateDirectory(Path.GetDirectoryName(b)); File.Copy(dst, b); saved++;
+            }
+            if (saved > 0)
+            {
+                File.WriteAllText(Path.Combine(bk, "README.txt"), "The game's own files that MMM " + ver + " replaced, saved by the Dramatis Personae Chronicles installer before installing MMM.\r\n"
+                    + "To go back to the unmodded game: uninstall the mod, then let Steam verify the game files (Library > Mordheim > Properties > Installed Files > Verify integrity of game files),\r\n"
+                    + "or copy this folder's mordheim_Data over the game's and delete MMM's added folders.\r\nNote from MMM: a warband that has advanced a day under MMM cannot be moved back to the unmodded game.\r\n");
+                log("Saved the " + saved + " game file(s) MMM replaces to " + MmmBackupDir + ".");
+            }
+            // 2. copy MMM's files in, as MMM's own readme says (unpack mordheim_Data over the game's)
+            int n = 0, all = d.Count;
+            foreach (var kv in d)
+            {
+                string dst = P(game, kv.Key); Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                File.WriteAllBytes(dst, kv.Key.Equals(RDll, StringComparison.OrdinalIgnoreCase) ? dll : kv.Value());
+                progress(++n, all);
+            }
+            if (!HasMMM(game)) throw new Exception("MMM's files were copied but its database is not where the game reads it. Check the game folder.");
+            log("Installed MMM " + ver + ". MMM is the work of its own authors: see its page for its readme and credits.");
+        }
+        finally { if (keep != null) keep.Dispose(); }
     }
 
     // ---- repairing MMM's DLL after a hand-copied old version (the only write ever made outside our folder, and only

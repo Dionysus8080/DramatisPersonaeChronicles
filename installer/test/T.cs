@@ -226,6 +226,29 @@ static class T {
     try { InstallerCore.Install(Path.Combine(root, "nope"), data, o, s => { }, (i, n) => { }); Check(false, "rejects a non-game folder"); } catch { Check(true, "rejects a non-game folder"); }
     File.Delete(Path.Combine(game, "mordheim_Data/StreamingAssets/database_MMM/mordheim_MMM"));
     try { InstallerCore.Install(game, data, o, s => { }, (i, n) => { }); Check(false, "rejects a game without MMM"); } catch (Exception e) { Check(e.Message.Contains("MMM"), "rejects a game without MMM"); }
+    // v350: installing MMM from its released zip (the real MMM 1.0.7 files, wrapped in a top folder as a download may be)
+    string mmmSrc = "/tmp/claude-0/s/946484113578/scratchpad/mmm107";
+    if (Directory.Exists(mmmSrc))
+    {
+        string zp = Path.Combine(root, "mmm107.zip"), wrap = Path.Combine(root, "wrap"); Directory.CreateDirectory(wrap);
+        using (var z = System.IO.Compression.ZipFile.Open(zp, System.IO.Compression.ZipArchiveMode.Create))
+            foreach (string f in Directory.GetFiles(mmmSrc, "*", SearchOption.AllDirectories))
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(z, f, "MMM_1.0.7/" + f.Substring(mmmSrc.Length + 1).Replace('\\', '/'));
+        Check(InstallerCore.MmmVersionIn(zp) == "1.0.7", "v350: recognises MMM 1.0.7 in its zip (wrapped in a top folder)");
+        string bad = Path.Combine(root, "bad.zip");
+        using (var z = System.IO.Compression.ZipFile.Open(bad, System.IO.Compression.ZipArchiveMode.Create)) { var e = z.CreateEntry("x/mordheim_Data/Managed/Assembly-CSharp.dll"); using (var w = new StreamWriter(e.Open())) w.Write("not MMM database_MMM"); z.CreateEntry("x/mordheim_Data/StreamingAssets/database_MMM/mordheim_MMM"); }
+        Check(InstallerCore.MmmVersionIn(bad) == null, "v350: refuses a zip that is not MMM as released");
+        try { InstallerCore.InstallMmm(game, bad, s => { }, (i, n) => { }); Check(false, "v350: install refuses an unknown MMM"); } catch (Exception e) { Check(e.Message.Contains("does not know"), "v350: install refuses an unknown MMM"); }
+        string vanillaDll = R(Path.Combine(game, "mordheim_Data/Managed/Assembly-CSharp.dll"));
+        InstallerCore.InstallMmm(game, zp, s => { }, (i, n) => { });
+        Check(InstallerCore.HasMMM(game), "v350: MMM installed from the zip");
+        Check(File.ReadAllBytes(Path.Combine(game, "mordheim_Data/Managed/Assembly-CSharp.dll")).SequenceEqual(File.ReadAllBytes(Path.Combine(mmmSrc, "mordheim_Data/Managed/Assembly-CSharp.dll"))), "v350: MMM's DLL in place, byte for byte");
+        Check(R(Path.Combine(game, InstallerCore.MmmBackupDir, "mordheim_Data/Managed/Assembly-CSharp.dll")) == vanillaDll, "v350: the replaced game DLL saved to the backup folder");
+        try { InstallerCore.InstallMmm(game, zp, s => { }, (i, n) => { }); Check(false, "v350: refuses when MMM is already there"); } catch (Exception e) { Check(e.Message.Contains("already"), "v350: refuses when MMM is already there"); }
+        InstallerCore.Install(game, data, o, s => { }, (i, n) => { }); InstallerCore.Uninstall(game, s => { });
+        Check(Directory.Exists(Path.Combine(game, InstallerCore.MmmBackupDir)) && InstallerCore.HasMMM(game), "v350: our uninstall leaves MMM and its backup alone");
+        Check(InstallerCore.MmmVersionIn(mmmSrc) == "1.0.7", "v350: recognises an unpacked MMM folder");
+    }
     Console.WriteLine(fails == 0 ? "ALL PASSED" : fails + " FAILED"); return fails;
   }
 }

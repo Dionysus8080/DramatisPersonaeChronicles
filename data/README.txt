@@ -8,7 +8,15 @@ can hire them. They grow in power at levels 4, 7 and 10, and they keep a chronic
 their deeds (the Injuries and History tabs).
 
 REQUIREMENTS
-  Mordheim: City of the Damned (Steam) with MMM (Mordheim Monster Magic) 1.0.5 or 1.0.7 already installed.
+  Mordheim: City of the Damned (Steam) with MMM (Mordheim Monster Magic) 1.0.5 or 1.0.7.
+  No MMM yet? The installer helps: click "Get MMM 1.0.7..." next to the game folder.
+    1. "Open MMM's download page" opens MMM's own ModDB page in your browser: download MMM 1.0.7 there.
+    2. "Install MMM from the downloaded zip" installs it (no need to unpack). It only accepts MMM 1.0.5
+       or 1.0.7 exactly as released, and first saves the game files MMM replaces to the game folder's
+       MMM_vanilla_backup. MMM is a separate mod by its own authors: this download does not carry it,
+       and the installer never goes online itself.
+    Good to know (from MMM's readme): a warband that has advanced a day under MMM cannot go back to the
+    unmodded game. To remove MMM later, uninstall this mod, then let Steam verify the game files.
 
 INSTALL
   1. Close the game. Unpack the whole download anywhere.
@@ -18,7 +26,8 @@ INSTALL
   Run the installer again at any time to change the modes, or to uninstall.
 
   BUILT AROUND MMM, NEVER INTO IT
-  No file of MMM's or of the game is changed, replaced or deleted. Everything of the mod lives in one
+  No file of MMM's or of the game is changed, replaced or deleted (installing MMM itself, when you ask
+  for it, is the one exception, and it saves the files it replaces first). Everything of the mod lives in one
   folder of its own, mordheim_Data\StreamingAssets\DramatisPersonae, plus two small files of Unity
   Doorstop (a common, open-source mod loader) next to mordheim.exe: winhttp.dll and doorstop_config.ini.
   At start-up the mod reads MMM's own files and builds its copies inside its own folder: the game code

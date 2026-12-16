@@ -33,6 +33,7 @@ class InstallerForm : Form
     readonly Button installBtn = new Button(), uninstallBtn = new Button(), browseBtn = new Button(), closeBtn = new Button();
     readonly ProgressBar bar = new ProgressBar();
     readonly Button saveBtn = new Button();
+    readonly Button mmmBtn = new Button();   // v350: get and install MMM for players who do not have it
     // v230: the developer edition (data\dev_edition.txt next to the installer): its own panel, and a public view that
     // shows and installs exactly what the public download does
     readonly bool devEdition;
@@ -77,6 +78,7 @@ class InstallerForm : Form
         Btn(browseBtn, "Browse...", 588, y - 1, 92, (s, e) => Browse());
         y += 30;
         stateLabel.SetBounds(20, y, 660, 40); stateLabel.ForeColor = Color.Silver; Add(stateLabel);
+        Btn(mmmBtn, "Get MMM 1.0.7...", 500, y + 2, 180, (s, e) => MmmMenu()); mmmBtn.Visible = false;
         devNoteLabel.SetBounds(20, y + 40, 660, 20); devNoteLabel.ForeColor = Warp; devNoteLabel.Visible = false; Add(devNoteLabel);
         y += 64;
 
@@ -290,10 +292,11 @@ class InstallerForm : Form
     void RefreshState()
     {
         string g = gameBox.Text.Trim();
-        if (!InstallerCore.IsGameDir(g)) { devNoteLabel.Visible = false; stateLabel.Text = "Not a Mordheim game folder."; stateLabel.ForeColor = Blood; uninstallBtn.Enabled = false; return; }
-        string mmm = InstallerCore.HasMMM(g) ? "MMM found." : "MMM 1.0.5 or 1.0.7 NOT found: install MMM first.";
+        if (!InstallerCore.IsGameDir(g)) { mmmBtn.Visible = false; stateLabel.Width = 660; devNoteLabel.Visible = false; stateLabel.Text = "Not a Mordheim game folder."; stateLabel.ForeColor = Blood; uninstallBtn.Enabled = false; return; }
+        string mmm = InstallerCore.HasMMM(g) ? "MMM found." : "MMM 1.0.5 or 1.0.7 NOT found: this volume needs it (the button on the right gets it).";
         string st = InstallerCore.InstalledState(g);
         stateLabel.ForeColor = InstallerCore.HasMMM(g) ? Color.Silver : Blood;
+        mmmBtn.Visible = !InstallerCore.HasMMM(g); stateLabel.Width = mmmBtn.Visible ? 470 : 660;
         string note = st != null && !Dev ? DevNote(g) : null;
         stateLabel.Text = mmm + "  Installed now: " + (st == null ? "nothing" : Dev ? st : PublicState(st)) + ".";
         devNoteLabel.Text = note ?? ""; devNoteLabel.Visible = note != null;   // v233: green, never part of the public window
@@ -335,6 +338,7 @@ class InstallerForm : Form
                 : "Lite Personae against Power Fantasy AI. Are you sure?\n\n(The rats are.)", "A word from the Council",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         if (Process.GetProcessesByName("mordheim").Length > 0) { MessageBox.Show(this, "Close Mordheim first.", Text); return; }
+        if (InstallerCore.IsGameDir(g) && !InstallerCore.HasMMM(g)) { MmmMenu(); return; }
         var o = Chosen();
         string mmm = null;
         var need = InstallerCore.IsGameDir(g) ? InstallerCore.NeedsRepair(g) : new System.Collections.Generic.List<string>();
@@ -352,6 +356,41 @@ class InstallerForm : Form
         }
         Run(() => InstallerCore.Install(g, Payload, o, s => Ui(() => Log(s)), (i, n) => Ui(() => { bar.Maximum = n; bar.Value = i; }), mmm),
             "Done. Start the game: the main menu shows what is installed.");
+    }
+    // v350: MMM for players who do not have it. The installer never goes online: it opens MMM's own page in the browser,
+    // then installs the zip the player downloaded (MMM 1.0.5 or 1.0.7 exactly as released; anything else is refused)
+    void MmmMenu()
+    {
+        var m = new ContextMenuStrip();
+        m.Items.Add("1. Open MMM's download page (ModDB) in my browser", null, (s, e) =>
+        {
+            try { Process.Start(new ProcessStartInfo(InstallerCore.MmmPage) { UseShellExecute = true }); }
+            catch { Log("Open this page in your browser: " + InstallerCore.MmmPage); }
+            Log("Download MMM 1.0.7 from its page (the newest MMM release there), then come back and pick step 2. No need to unpack it.");
+        });
+        m.Items.Add("2. Install MMM from the downloaded zip...", null, (s, e) => DoInstallMmm(false));
+        m.Items.Add("   ...or from an unpacked MMM folder...", null, (s, e) => DoInstallMmm(true));
+        m.Show(mmmBtn, new Point(0, mmmBtn.Height));
+    }
+    void DoInstallMmm(bool folder)
+    {
+        string g = gameBox.Text.Trim();
+        if (!InstallerCore.IsGameDir(g)) { MessageBox.Show(this, "Pick the Mordheim game folder first.", Text); return; }
+        if (Process.GetProcessesByName("mordheim").Length > 0) { MessageBox.Show(this, "Close Mordheim first.", Text); return; }
+        string src = null;
+        if (folder) { using (var d = new FolderBrowserDialog { Description = "The unpacked MMM folder (the one holding mordheim_Data)" }) if (d.ShowDialog(this) == DialogResult.OK) src = d.SelectedPath; }
+        else using (var d = new OpenFileDialog { Title = "MMM's zip, as downloaded from its page", Filter = "MMM zip (*.zip)|*.zip|All files (*.*)|*.*" }) if (d.ShowDialog(this) == DialogResult.OK) src = d.FileName;
+        if (src == null) return;
+        string ver;
+        try { ver = InstallerCore.MmmVersionIn(src); } catch (Exception e) { MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+        if (ver == null) { MessageBox.Show(this, "That is not MMM 1.0.5 or 1.0.7 as released (this installer only installs those, checked file by file). Download 1.0.7 from MMM's page and pick that zip.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+        if (MessageBox.Show(this, "Install MMM " + ver + " (Mordheim Monster Magic) into this game folder?\n\n"
+                + "MMM is a separate overhaul mod by its own authors. It replaces some of the game's files; the installer first saves the originals to the folder " + InstallerCore.MmmBackupDir + ".\n\n"
+                + "Good to know, from MMM's readme: a warband that has advanced a day under MMM cannot be moved back to the unmodded game. Saves keep working as long as MMM stays installed. "
+                + "To remove MMM later: uninstall this mod, then let Steam verify the game files.", Text,
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+        Run(() => InstallerCore.InstallMmm(g, src, s => Ui(() => Log(s)), (i, n) => Ui(() => { bar.Maximum = n; bar.Value = i; })),
+            "MMM is in. Now press Install for the mod itself.");
     }
     void DoUninstall()
     {
