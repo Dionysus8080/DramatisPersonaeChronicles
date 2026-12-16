@@ -217,6 +217,18 @@ public static partial class DramatisPersonae
         }
         for (int i = 0; i < cpHoldB.Count; i++) if (cpHoldB[i] != null) cpHoldB[i].localRotation = Quaternion.Slerp(cpHoldB[i].localRotation, cpHoldQ[i], w);
     }
+    // v361: hook, SpellCasting.Enter start: the cast begins here, before the game plays its sequence, so the pose holds
+    // every bone from the very first frame; no vanilla casting frame is ever drawn (the clip-watching start stays as a fallback)
+    public static void CastPoseGo(UnitController uc)
+    {
+        try
+        {
+            if (uc == null || uc != cpUnit || cpGo) return;
+            cpGo = true; cpT0 = Time.time; cpRelT = -1f;
+            Log("cast pose: takes " + (cpSkrolk ? "Skrolk" : "Thanquol") + " as the spell is cast, before the game's cast clip"); TestSeen("cast_early_start");
+        }
+        catch { }
+    }
     // v360: the game's sheathe/cast clip was only noticed once it led the blend (TopClip), so for most of a second its
     // deep bow and the staff swung over his back showed before our pose took him. Now any layer, current or next
     // state, with a clip other than his stance clip (idle, turning or stepping aside) at even a sliver of weight starts it.

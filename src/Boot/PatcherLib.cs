@@ -627,6 +627,8 @@ public static class PersonaePatcher
             il.InsertBefore(hits[0], il.Create(OpCodes.Ldarg_0));
             il.InsertBefore(hits[0], il.Create(OpCodes.Ldfld, uf));
             il.InsertBefore(hits[0], il.Create(OpCodes.Call, H("TestSpellRoll")));
+            // v361: SpellCasting.Enter start -> CastPoseGo(unitCtrlr): our casting pose takes him before the game's cast clip gets a frame
+            AtStart(en, x => new[] { x.Create(OpCodes.Ldarg_0), x.Create(OpCodes.Ldfld, uf), x.Create(OpCodes.Call, H("CastPoseGo")) });
             Out("test spell roll hook");
         }
 
