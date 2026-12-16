@@ -18,7 +18,7 @@ public static partial class DramatisPersonae
 {
     public const string MOD_TITLE = "Dramatis Personae Chronicles";
     public const string MOD_VOLUME = "Vol. 1: The Skaven";
-    public const string MOD_VERSION = "355";
+    public const string MOD_VERSION = "356";
 
     // v246: each volume keeps its own modes in its own folder (DramatisPersonae/<volume>/lite.txt, player_off.txt,
     // ai_full.txt, ai_lite.txt), written by its own installer, so volumes are set apart and each can read the others'.
