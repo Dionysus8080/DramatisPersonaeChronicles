@@ -122,6 +122,7 @@ public static partial class DramatisPersonae
         {
             if (uc == null || uc != cpUnit || !cpGo || cpRelT >= 0f) return;
             cpRelT = Time.time - cpT0;
+            if (cpRelT > 1.6f && cpRelT < 7f) cpPredRel = cpRelT;   // v365: the next wind-up is timed to this one
             Log("cast pose: the spell is released at " + cpRelT.ToString("0.00") + " s"); TestSeen("cast_release_heard");
         }
         catch { }
@@ -509,7 +510,7 @@ public static partial class DramatisPersonae
     //     crouch, head snapping forward to glare at the mark; a burst of warp and dust at the staff's foot.
     //   then he rises out of it, breathing hard, back into his stance.
     static Transform cpSp1, cpSp2, cpLegL1, cpLegL2, cpLegL3, cpLegR1, cpLegR2, cpLegR3; static UnitController cpBonesFor;
-    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos;
+    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f;
     static void ThanquolSnuff(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
         if (cpBonesFor != uc)
@@ -551,13 +552,20 @@ public static partial class DramatisPersonae
         }
         // the spine: thrown back by the snort, arched tall in the rise, hunched hard over the slam; it heaves as he breathes
         float bend = -14f * jerk - 12f * rise + 30f * crouch + 2f * breathe;
+        { float predR0 = cpRelT >= 0f ? cpRelT : cpPredRel; bend -= 12f * CpSm((t - (predR0 - 0.45f)) / 0.32f) * (1f - CpSm(Mathf.Max(0f, t - predR0) / 0.13f)) * CpSm((t - 0.95f) / 0.55f); }
         CpTurn(cpSp1, right, bend * 0.25f * w); CpTurn(cpSp2, right, bend * 0.35f * w); CpTurn(g.sp3, right, bend * 0.4f * w);
         CpTurn(g.sp3, up, (6f * rise * Mathf.Sin(t * 2.1f) + 8f * nz.x * build) * w);   // a living sway, a shudder as the power builds
 
         // the right paw and the staff: up at arm's length, circling; then driven down before him, butt first
         float circ = t * 3.1f;
-        Vector3 sway = (right * Mathf.Cos(circ) + fwd * Mathf.Sin(circ)) * (0.05f + 0.04f * build);
-        Vector3 high = ra.position + up * 0.66f + fwd * 0.06f + right * 0.05f + sway + nz * 0.05f * build;
+        Vector3 sway = (right * Mathf.Cos(circ) + fwd * Mathf.Sin(circ)) * (0.03f + 0.03f * build);
+        // v365: brandished, not held up like a post: the sigil angled up at the mark and jabbed skywards in pulses as the
+        // power builds; just before the release he winds it back over his head, arched, and the slam comes out of that
+        float predR = cpRelT >= 0f ? cpRelT : cpPredRel;
+        float wind = CpSm((t - (predR - 0.45f)) / 0.32f) * (1f - slam) * rise;
+        float pulse = Mathf.Repeat((t - 1.0f) * 1.5f, 1f);
+        float jab = Mathf.Exp(-pulse * 7f) * CpSm(pulse / 0.05f) * rise * (1f - wind);
+        Vector3 high = ra.position + up * (0.58f + 0.12f * jab + 0.04f * wind) + fwd * (0.16f + 0.06f * jab - 0.26f * wind) + right * 0.04f + sway + nz * 0.04f * build;
         Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
         Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
@@ -566,7 +574,7 @@ public static partial class DramatisPersonae
         Vector3 ax = CpStaffAxis(uc, g.wr != null ? g.wr.position : rp.position);
         if (ax != Vector3.zero)
         {
-            Vector3 upTilt = (up + sway * 2.2f + nz * 0.12f * build).normalized;
+            Vector3 upTilt = (up + fwd * (0.55f + 0.25f * jab - 1.05f * wind) + sway * 2.2f + nz * 0.12f * build).normalized;
             Vector3 want = Vector3.Slerp(upTilt, (up * 0.97f + fwd * 0.06f).normalized, slam);
             rp.rotation = Quaternion.Slerp(rp.rotation, Quaternion.FromToRotation(ax, want) * rp.rotation, rw);
         }
