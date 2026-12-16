@@ -104,7 +104,7 @@ public static partial class DramatisPersonae
         Log("cast pose: chosen during clip " + cpStartClip + (cpGo ? ", starts now" : ", waits for the cast"));
         cpStanceB.Clear(); cpStanceQ.Clear(); cpHoldB.Clear(); cpHoldQ.Clear();
         if (!cpGo) CpTakeStance(owner);   // v346: still in his idle: this is the stance he casts in
-        cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1; cpRiseFx = false; cpFootFix = 0f;
+        cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1; cpRiseFx = false; cpFootFix = 0f; cpFlatLogged = false;
         Log("cast pose: " + (cpSkrolk ? "Skrolk reaches for the Liber" : "Thanquol takes his snuff") + " (spell " + B((int)action.skillData.Id) + ")");
         if (cpSkrolk) CLog(CN(owner) + " unbuckles the Liber Bubonicus from his back and reads the rot aloud.", owner);
         else CLog(CN(owner) + " snorts a pinch of raw warpstone. His eyes burn green.", owner);
@@ -510,7 +510,7 @@ public static partial class DramatisPersonae
     //     crouch, head snapping forward to glare at the mark; a burst of warp and dust at the staff's foot.
     //   then he rises out of it, breathing hard, back into his stance.
     static Transform cpSp1, cpSp2, cpLegL1, cpLegL2, cpLegL3, cpLegR1, cpLegR2, cpLegR3; static UnitController cpBonesFor;
-    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f;
+    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f; static bool cpFlatLogged;
     static void ThanquolSnuff(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
         if (cpBonesFor != uc)
@@ -559,43 +559,40 @@ public static partial class DramatisPersonae
         // the right paw and the staff: up at arm's length, circling; then driven down before him, butt first
         float circ = t * 3.1f;
         Vector3 sway = (right * Mathf.Cos(circ) + fwd * Mathf.Sin(circ)) * (0.03f + 0.03f * build);
-        // v365: brandished, not held up like a post: the sigil angled up at the mark and jabbed skywards in pulses as the
-        // power builds; just before the release he winds it back over his head, arched, and the slam comes out of that
+        // v366: the staff held flat overhead in both paws, across his head, sigil out to his left; pressed up in pulses
+        // and trembling as the power builds; just before the release he heaves it higher and back, arched, and the slam
+        // swings it upright and drives it down butt first
         float predR = cpRelT >= 0f ? cpRelT : cpPredRel;
         float wind = CpSm((t - (predR - 0.45f)) / 0.32f) * (1f - slam) * rise;
         float pulse = Mathf.Repeat((t - 1.0f) * 1.5f, 1f);
         float jab = Mathf.Exp(-pulse * 7f) * CpSm(pulse / 0.05f) * rise * (1f - wind);
-        Vector3 high = ra.position + up * (0.58f + 0.12f * jab + 0.04f * wind) + fwd * (0.16f + 0.06f * jab - 0.26f * wind) + right * 0.04f + sway + nz * 0.04f * build;
+        Vector3 high = ra.position + up * (0.50f + 0.08f * jab + 0.10f * wind) + fwd * (0.10f - 0.14f * wind) - right * 0.02f + sway * 0.5f + nz * 0.03f * build;
         Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
         Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
         float rw = w * Mathf.Max(rise, slam * (1f - rec));
         TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.35f - fwd * 0.10f, rw);
+        Vector3 flat = (-right + up * (0.06f + 0.05f * Mathf.Sin(t * 2.3f)) + fwd * 0.04f + nz * 0.10f * build).normalized;
+        Vector3 want = Vector3.Slerp(flat, (up * 0.97f + fwd * 0.06f).normalized, slam);
         Vector3 ax = CpStaffAxis(uc, g.wr != null ? g.wr.position : rp.position);
         if (ax != Vector3.zero)
-        {
-            Vector3 upTilt = (up + fwd * (0.55f + 0.25f * jab - 1.05f * wind) + sway * 2.2f + nz * 0.12f * build).normalized;
-            Vector3 want = Vector3.Slerp(upTilt, (up * 0.97f + fwd * 0.06f).normalized, slam);
             rp.rotation = Quaternion.Slerp(rp.rotation, Quaternion.FromToRotation(ax, want) * rp.rotation, rw);
-        }
         // the staff's foot lands on the ground: settle the drive on the stones (learned frame by frame)
         Vector3 foot;
         if (slam > 0.5f && rec < 0.01f && CpStaffFoot(out foot))
             cpFootFix = Mathf.Clamp(cpFootFix + (uc.transform.position.y + 0.02f - foot.y) * 0.5f, -0.35f, 0.35f);
 
-        // the left paw: the pinch to his snout, the claw clutched at the sky, then both paws on the staff for the slam
-        Vector3 sky = la.position + up * 0.42f - right * 0.30f + fwd * 0.12f + nz * 0.05f * build;
+        // the left paw: the pinch to his snout, then up on the haft overhead (toward the sigil), then both paws on the
+        // staff for the slam
+        Vector3 gr = g.wr != null ? g.wr.position : rp.position;
+        Vector3 haft = gr + want * 0.40f;
         Vector3 grip = rp.position - up * 0.22f + fwd * 0.02f;
         Vector3 lpT = Vector3.Lerp(lp.position, snout, huffArm);
-        lpT = Vector3.Lerp(lpT, sky, rise);
+        lpT = Vector3.Lerp(lpT, haft, rise);
         lpT = Vector3.Lerp(lpT, grip, slam * (1f - rec));
         float lw = w * Mathf.Max(huffArm, Mathf.Max(rise, slam * (1f - rec)));
-        TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.35f - up * 0.10f, lw);
-        if (rise > 0.05f)
-        {   // claws splayed to the sky
-            Vector3 d = (up - right * 0.4f).normalized;
-            lp.rotation = Quaternion.Slerp(lp.rotation, Quaternion.FromToRotation(lp.position - lf.position, d) * lp.rotation, rise * 0.5f * w);
-        }
+        TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.35f - up * 0.05f, lw);
+        if (!cpFlatLogged && rise > 0.9f) { cpFlatLogged = true; Log("cast pose: Thanquol holds the staff flat overhead in both paws"); TestSeen("cast_staff_flat"); }
 
         // the head: dips to the pinch, whips back on the snort with a shake, howls at the sky, then glares at the mark
         // v364: never still: a long shuddering head-shake after the snort, a slow sweeping gaze and rolling tilt across the
