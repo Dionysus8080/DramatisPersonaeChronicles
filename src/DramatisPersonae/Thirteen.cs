@@ -168,7 +168,7 @@ public static partial class DramatisPersonae
 public class ThirteenShade : MonoBehaviour
 {
     public UnitMenuController umc; public bool loaded, busy; public DramatisPersonae.ShadeCall call;
-    UnitController foe; float t0 = -1f, delay; AnimationClip clip; Animator an; bool shown, gone, readySent, hit; Transform foeSp; float hitT = -1f; Vector3 hitAxis;
+    UnitController foe; float t0 = -1f, delay; AnimationClip clip; Animator an; bool shown, gone, readySent, hit; Transform foeSp; float hitT = -1f; Vector3 hitAxis; bool useAnim, swingOn; int stateHash;
     const float APPEAR = 0.3f, LINGER = 0.15f, FADE = 1.2f;
     const float HIT_AT = 0.45f;   // where in the halberd's swing the blade meets the foe
 
@@ -183,7 +183,7 @@ public class ThirteenShade : MonoBehaviour
 
     public void Strike(UnitController caster, UnitController target, float wait)
     {
-        busy = true; foe = target; delay = wait; t0 = -1f; shown = gone = hit = false; hitT = -1f; foeSp = null;
+        busy = true; foe = target; delay = wait; t0 = -1f; shown = gone = hit = useAnim = swingOn = false; hitT = -1f; foeSp = null;
         if (loaded) Begin();
     }
 
@@ -217,12 +217,37 @@ public class ThirteenShade : MonoBehaviour
                 DramatisPersonae.GhostlyHook(gameObject);   // v337: made ghostly when it shows (its parts are not loaded yet when it is made)
                 if (umc != null && umc.dissolver != null) { umc.dissolver.Hide(true, true); umc.dissolver.Hide(false, false); }
                 DramatisPersonae.ShadeFx("fx_spell_enshrouding_mist_charge_01", transform.position + Vector3.up * 0.5f);
-                if (clip != null && an != null) an.enabled = false;
+                // v370: the shade's rig is optimized (no bone transforms), so sampling the clip moved nothing: the swing
+                // now plays through its own animator, the clip laid over the state it stands in
+                if (clip != null && an != null)
+                {
+                    try
+                    {
+                        AnimatorClipInfo[] ci = an.GetCurrentAnimatorClipInfo(0);
+                        AnimationClip idle = ci != null && ci.Length > 0 ? ci[0].clip : null;
+                        if (idle != null)
+                        {
+                            stateHash = an.GetCurrentAnimatorStateInfo(0).fullPathHash;
+                            AnimatorOverrideController aoc = new AnimatorOverrideController();
+                            aoc.runtimeAnimatorController = an.runtimeAnimatorController;
+                            aoc[idle.name] = clip;
+                            an.runtimeAnimatorController = aoc; an.speed = 0f; useAnim = true;
+                            DramatisPersonae.ShadeLog("Dreaded Thirteenth: the shade swings through its animator (" + clip.name + " over " + idle.name + ")");
+                        }
+                    }
+                    catch (Exception e) { DramatisPersonae.ShadeLog("Dreaded Thirteenth: animator swing failed, sampling instead: " + e.Message); }
+                    if (!useAnim) an.enabled = false;
+                }
             }
             float len = clip != null ? clip.length : 1f;
             float k = !gone ? Mathf.Clamp01(t / APPEAR) : 1f - Mathf.Clamp01((t - (APPEAR + len + LINGER)) / FADE);
             // v337b: no alpha fade (the game's shaders read low alpha as unseen): the dissolver fades it
-            if (clip != null && t >= APPEAR && t <= APPEAR + len) clip.SampleAnimation(gameObject, Mathf.Min(t - APPEAR, len));
+            if (useAnim)
+            {
+                if (!swingOn && t >= APPEAR) { swingOn = true; an.speed = 1f; an.Play(stateHash, 0, 0f); }
+                if (swingOn && t >= APPEAR + len * 0.98f) an.speed = 0f;   // hold the follow-through, no second swing
+            }
+            else if (clip != null && t >= APPEAR && t <= APPEAR + len) clip.SampleAnimation(gameObject, Mathf.Min(t - APPEAR, len));
             if (!hit && t >= APPEAR + len * HIT_AT)
             {
                 hit = true; hitT = Time.time;
