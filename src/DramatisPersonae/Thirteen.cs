@@ -138,18 +138,52 @@ public static partial class DramatisPersonae
     public static void ShadeLog(string s) { if (shadeLogs++ < 12) Log(s); }
     public static void ShadeReadyHook(ThirteenShade s) { try { ShadeReady(s); } catch (Exception e) { ShadeError(e); } }
     public static AnimationClip ShadeClipHook(Animator an) { return ShadeClip(an); }
+    public static Transform ShadeHitHook(UnitController foe, Vector3 from) { return ShadeHit(foe, from); }
     public static void ShadeFx(string n, Vector3 p) { Fx(n, p); }
+    // v369: the halberd lands: a burst and blood on the foe, a heavy chop, and the foe jolts back (the game's damage
+    // number is the spell's own; this is so the blow reads)
+    static AudioClip shadeChopClip;
+    public static Transform ShadeHit(UnitController foe, Vector3 from)
+    {
+        Transform sp = null;
+        try
+        {
+            Vector3 chest = foe.transform.position + Vector3.up * 1.1f + (from - foe.transform.position).normalized * 0.2f;
+            Fx("fx_skill_ripping_claws_large_hit_01", chest);
+            Fx("fx_skill_warped_blood_large_01", chest);
+            if (shadeChopClip == null) shadeChopClip = MakeThunk();
+            NurglePlay(shadeChopClip, chest, foe, 1f, 0.8f);
+            if (squelchClip == null) squelchClip = MakeSquelch();
+            NurglePlay(squelchClip, chest, foe, 0.6f, 1.05f);
+            sp = FindDeep(foe.transform, "rig_spine2") ?? FindDeep(foe.transform, "rig_spine1");
+            Log("Dreaded Thirteenth: a halberd lands on " + foe.unit.Name);
+            TestSeen("thirteen_hit");
+        }
+        catch (Exception e) { Log("Dreaded Thirteenth hit: " + e.Message); }
+        return sp;
+    }
+
 }
 
 public class ThirteenShade : MonoBehaviour
 {
     public UnitMenuController umc; public bool loaded, busy; public DramatisPersonae.ShadeCall call;
-    UnitController foe; float t0 = -1f, delay; AnimationClip clip; Animator an; bool shown, gone, readySent;
+    UnitController foe; float t0 = -1f, delay; AnimationClip clip; Animator an; bool shown, gone, readySent, hit; Transform foeSp; float hitT = -1f; Vector3 hitAxis;
     const float APPEAR = 0.3f, LINGER = 0.15f, FADE = 1.2f;
+    const float HIT_AT = 0.45f;   // where in the halberd's swing the blade meets the foe
+
+    // the foe jolts back from the blow and recovers (on top of whatever the game plays for him)
+    void LateUpdate()
+    {
+        if (foeSp == null || hitT < 0f) return;
+        float u = Time.time - hitT; if (u > 0.6f) { foeSp = null; return; }
+        float a = 16f * Mathf.Exp(-u * 7f) * Mathf.Clamp01(u / 0.04f);
+        foeSp.rotation = Quaternion.AngleAxis(a, hitAxis) * foeSp.rotation;
+    }
 
     public void Strike(UnitController caster, UnitController target, float wait)
     {
-        busy = true; foe = target; delay = wait; t0 = -1f; shown = gone = false;
+        busy = true; foe = target; delay = wait; t0 = -1f; shown = gone = hit = false; hitT = -1f; foeSp = null;
         if (loaded) Begin();
     }
 
@@ -189,6 +223,11 @@ public class ThirteenShade : MonoBehaviour
             float k = !gone ? Mathf.Clamp01(t / APPEAR) : 1f - Mathf.Clamp01((t - (APPEAR + len + LINGER)) / FADE);
             // v337b: no alpha fade (the game's shaders read low alpha as unseen): the dissolver fades it
             if (clip != null && t >= APPEAR && t <= APPEAR + len) clip.SampleAnimation(gameObject, Mathf.Min(t - APPEAR, len));
+            if (!hit && t >= APPEAR + len * HIT_AT)
+            {
+                hit = true; hitT = Time.time;
+                if (foe != null) { foeSp = DramatisPersonae.ShadeHitHook(foe, transform.position); hitAxis = Vector3.Cross(Vector3.up, foe.transform.position - transform.position).normalized; }
+            }
             if (!gone && t >= APPEAR + len + LINGER)
             {
                 gone = true;
