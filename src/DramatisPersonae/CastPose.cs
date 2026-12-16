@@ -408,10 +408,17 @@ public static partial class DramatisPersonae
         }
 
         // reading the pages, the head following the lines; on the release, up at the mark
-        float scan = Mathf.Sin((t - 0.6f) * 1.6f) * 5f, look = read * (1f - thrust) * (1f - shut);
-        float pitch = 30f * look + 4f * reach * (1f - bring) - 10f * thrust;
-        float yaw = scan * look - 25f * reach * (1f - bring) + CpYawTo(g.head, fwd, tgt, 35f) * thrust;
+        // v364: his eyes truly read: the head runs along each line and snaps back to the next, muttering nods, a tilt now
+        // and then; on the release it jerks up at the mark
+        float lineT = Mathf.Repeat((t - 0.6f) * 0.9f, 1f);
+        float scan = (lineT < 0.82f ? Mathf.Lerp(-13f, 13f, lineT / 0.82f) : Mathf.Lerp(13f, -13f, CpSm((lineT - 0.82f) / 0.18f)));
+        float look = read * (1f - thrust) * (1f - shut);
+        float mutter = Mathf.Sin(t * 9f) * 3f + Mathf.Floor((t - 0.6f) * 0.9f) * 2.5f % 7.5f;   // nods, and down a line each pass
+        float pitch = (30f + mutter) * look + 4f * reach * (1f - bring) - 14f * thrust;
+        float yaw = scan * look - 25f * reach * (1f - bring) + CpYawTo(g.head, fwd, tgt, 45f) * thrust;
         CpHead(g, right, up, pitch * w, yaw * w);
+        float tilt = (Mathf.Sin(t * 0.8f) * 8f * look + Mathf.Sin(t * 20f) * 4f * thrust * (1f - shut)) * w;
+        CpTurn(g.neck, fwd, tilt * 0.5f); CpTurn(g.head, fwd, tilt * 0.5f);
 
         // the pages glow
         float glow = cpSwapped ? CpSm((t - 0.6f) / 0.3f) * (1f - shut) : 0f;
@@ -502,7 +509,7 @@ public static partial class DramatisPersonae
     //     crouch, head snapping forward to glare at the mark; a burst of warp and dust at the staff's foot.
     //   then he rises out of it, breathing hard, back into his stance.
     static Transform cpSp1, cpSp2, cpLegL1, cpLegL2, cpLegL3, cpLegR1, cpLegR2, cpLegR3; static UnitController cpBonesFor;
-    static float cpFootFix; static bool cpRiseFx;
+    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos;
     static void ThanquolSnuff(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
         if (cpBonesFor != uc)
@@ -513,6 +520,7 @@ public static partial class DramatisPersonae
             cpLegR1 = FindDeep(root, "rig_RLeg11"); cpLegR2 = FindDeep(root, "rig_RLeg12"); cpLegR3 = FindDeep(root, "rig_RLeg21");
         }
         Transform la = g.l[1], lf = g.l[3], lp = g.l[5], ra = g.r[1], rf = g.r[3], rp = g.r[5];
+        cpGripPos = g.wr != null ? g.wr.position : rp.position;
         if (cpRelT < 0f && t > 4.2f) cpRelT = t;   // no release heard: he slams anyway
         float rel = cpRelT >= 0f ? t - cpRelT : -1f;
         float slam = rel >= 0f ? CpSm(rel / 0.13f) : 0f;              // the drive down: fast
@@ -555,7 +563,7 @@ public static partial class DramatisPersonae
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
         float rw = w * Mathf.Max(rise, slam * (1f - rec));
         TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.35f - fwd * 0.10f, rw);
-        Vector3 ax = CpStaffAxis(uc);
+        Vector3 ax = CpStaffAxis(uc, g.wr != null ? g.wr.position : rp.position);
         if (ax != Vector3.zero)
         {
             Vector3 upTilt = (up + sway * 2.2f + nz * 0.12f * build).normalized;
@@ -582,11 +590,20 @@ public static partial class DramatisPersonae
         }
 
         // the head: dips to the pinch, whips back on the snort with a shake, howls at the sky, then glares at the mark
-        float dip = 12f * huffIn * (1f - snort);
-        float shake = Mathf.Sin(t * 38f) * 9f * jerk;
-        float yaw = CpYawTo(g.head, fwd, tgt, 35f) * slam * (1f - rec * 0.5f) + shake;
-        float pitch = dip - 38f * jerk - 24f * rise + 16f * crouch + Mathf.Sin(t * 47f) * 2.5f * build;
+        // v364: never still: a long shuddering head-shake after the snort, a slow sweeping gaze and rolling tilt across the
+        // sky while the power builds, a snarling jolt on the slam, then heavy panting nods
+        float dip = 18f * huffIn * (1f - snort);
+        float shudder = t < 0.38f ? 0f : Mathf.Exp(-(t - 0.38f) * 2.6f) * CpSm((t - 0.38f) / 0.06f);
+        float shake = Mathf.Sin(t * 31f) * 15f * shudder;
+        float snarl = rel >= 0f ? Mathf.Sin(rel * 28f) * 7f * Mathf.Exp(-rel * 3.5f) : 0f;
+        float gazeYaw = (Mathf.Sin(t * 0.95f) * 24f + Mathf.Sin(t * 2.3f) * 6f) * rise;
+        float gazePitch = (Mathf.Sin(t * 1.35f) * 9f) * rise + (Mathf.PerlinNoise(t * 7f, 4.1f) - 0.5f) * 12f * build;
+        float pant = Mathf.Sin(t * 6.0f) * 5f * rec * (1f - CpSm((rel - 1.8f) / 1.0f));
+        float yaw = CpYawTo(g.head, fwd, tgt, 50f) * slam * (1f - rec * 0.6f) + shake + gazeYaw + snarl;
+        float pitch = dip - 50f * jerk - 30f * rise + gazePitch + 18f * crouch + pant + Mathf.Sin(t * 47f) * 2.5f * build;
         CpHead(g, right, up, pitch * w, yaw * w);
+        float roll = (Mathf.Sin(t * 1.1f) * 11f * rise + Mathf.Sin(t * 23f) * 6f * shudder) * w;
+        CpTurn(g.neck, fwd, roll * 0.5f); CpTurn(g.head, fwd, roll * 0.5f);
         if (g.mouth != null)
         {   // jaws agape: the snort, the howl, the roar of the slam
             float open = Mathf.Max(jerk * 0.7f, Mathf.Max(rise * (0.6f + 0.4f * build), crouch));
@@ -631,6 +648,11 @@ public static partial class DramatisPersonae
         SkinnedMeshRenderer sk = cpStaffR as SkinnedMeshRenderer;
         if (sk == null || sk.sharedMesh == null || sk.bones == null || sk.bones.Length == 0 || sk.bones[0] == null || sk.sharedMesh.bindposes.Length == 0) return false;
         Bounds b = sk.sharedMesh.bounds;
+        Vector3 top, grip = cpGripPos;
+        if (grip != Vector3.zero && CpSigilTop(out top) && (top - grip).sqrMagnitude > 0.04f)
+        {   // v364: down the measured haft from the sigil, the haft's length
+            foot = top - (top - grip).normalized * b.size.y; return true;
+        }
         foot = (sk.bones[0].localToWorldMatrix * sk.sharedMesh.bindposes[0].inverse).MultiplyPoint(new Vector3(b.center.x, b.min.y, b.center.z));
         return true;
     }
@@ -660,7 +682,7 @@ public static partial class DramatisPersonae
 
     // v337: the staff's own length in the world (mesh +y runs from the foot to the sigil)
     static Renderer cpStaffR; static UnitController cpStaffFor;
-    static Vector3 CpStaffAxis(UnitController uc)
+    static Vector3 CpStaffAxis(UnitController uc, Vector3 grip)
     {
         if (cpStaffFor != uc || cpStaffR == null)
         {
@@ -674,9 +696,27 @@ public static partial class DramatisPersonae
         }
         if (cpStaffR == null) return Vector3.zero;
         SkinnedMeshRenderer sk = cpStaffR as SkinnedMeshRenderer;
+        Vector3 byBind = Vector3.zero;
         if (sk != null && sk.bones != null && sk.bones.Length > 0 && sk.bones[0] != null && sk.sharedMesh.bindposes.Length > 0)
-            return (sk.bones[0].localToWorldMatrix * sk.sharedMesh.bindposes[0].inverse).MultiplyVector(Vector3.up).normalized;
-        return cpStaffR.transform.up;
+            byBind = (sk.bones[0].localToWorldMatrix * sk.sharedMesh.bindposes[0].inverse).MultiplyVector(Vector3.up).normalized;
+        // v364: measured, not assumed: from his grip to the sigil as it is drawn (the bind-pose axis left the staff
+        // slanting sideways when it should stand straight up)
+        Vector3 top;
+        if (grip != Vector3.zero && CpSigilTop(out top) && (top - grip).sqrMagnitude > 0.04f)
+        {
+            Vector3 meas = (top - grip).normalized;
+            if (!cpAxisLogged) { cpAxisLogged = true; Log("cast pose: staff axis measured grip->sigil; the bind-pose axis was " + (byBind == Vector3.zero ? "missing" : Vector3.Angle(byBind, meas).ToString("0") + " deg off")); TestSeen("cast_staff_axis"); }
+            return meas;
+        }
+        return byBind != Vector3.zero ? byBind : cpStaffR.transform.up;
+    }
+    static bool cpAxisLogged;
+    static bool CpSigilTop(out Vector3 top)
+    {
+        top = Vector3.zero;
+        MeshRenderer piece;
+        if (cpStaffR != null && sigilPieces.TryGetValue(cpStaffR, out piece) && piece != null) { top = piece.bounds.center; return true; }
+        return false;
     }
 
     static void CpLight(Vector3 at, Color c, float intensity, float range)
