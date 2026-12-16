@@ -104,7 +104,7 @@ public static partial class DramatisPersonae
         Log("cast pose: chosen during clip " + cpStartClip + (cpGo ? ", starts now" : ", waits for the cast"));
         cpStanceB.Clear(); cpStanceQ.Clear(); cpHoldB.Clear(); cpHoldQ.Clear();
         if (!cpGo) CpTakeStance(owner);   // v346: still in his idle: this is the stance he casts in
-        cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1;
+        cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1; cpRiseFx = false; cpFootFix = 0f;
         Log("cast pose: " + (cpSkrolk ? "Skrolk reaches for the Liber" : "Thanquol takes his snuff") + " (spell " + B((int)action.skillData.Id) + ")");
         if (cpSkrolk) CLog(CN(owner) + " unbuckles the Liber Bubonicus from his back and reads the rot aloud.", owner);
         else CLog(CN(owner) + " snorts a pinch of raw warpstone. His eyes burn green.", owner);
@@ -114,6 +114,17 @@ public static partial class DramatisPersonae
     static void CastPoseLands(UnitController uc)
     {
         if (uc != null && uc == cpUnit && cpGo && cpRelT < 0f) cpRelT = Time.time - cpT0;
+    }
+    // v363: hook, UnitController.EventSpellShoot start: the game's own release, the beat of the slam
+    public static void CastPoseShoot(UnitController uc)
+    {
+        try
+        {
+            if (uc == null || uc != cpUnit || !cpGo || cpRelT >= 0f) return;
+            cpRelT = Time.time - cpT0;
+            Log("cast pose: the spell is released at " + cpRelT.ToString("0.00") + " s"); TestSeen("cast_release_heard");
+        }
+        catch { }
     }
 
     static Vector3 CpTarget(UnitController uc)
@@ -287,7 +298,7 @@ public static partial class DramatisPersonae
                 // 2.6 s showed its deep bow and its own staff raise after ours. He now stays held in his stance until no
                 // trace of the cast clip is left on any layer (8 s at most)
                 bool over = idle && (uc.animator == null || CpCastClip(uc.animator).Length == 0);
-                if ((cpRelT >= 0f && t > cpRelT + 0.9f && over) || t > 8f) { cpEndT = t; Log("cast pose: Thanquol let go after " + t.ToString("0.0") + " s (" + (over ? "the game's cast is over" : "time limit") + ")"); TestSeen("cast_hold_to_end"); }
+                if ((cpRelT >= 0f && t > cpRelT + 1.3f && over) || t > 8f) { cpEndT = t; Log("cast pose: Thanquol let go after " + t.ToString("0.0") + " s (" + (over ? "the game's cast is over" : "time limit") + ")"); TestSeen("cast_hold_to_end"); }
             }
             else if ((cpRelT >= 0f && t > cpRelT + 0.9f && idle) || (cpRelT >= 0f && t > cpRelT + 1.6f) || (cpRelT < 0f && t > 2.0f && idle) || t > 4f) cpEndT = t;   // v337: never held up for long
         }
@@ -481,68 +492,170 @@ public static partial class DramatisPersonae
     }
 
     // ================================================================ Thanquol
+    // v363: the Grey Seer's rite, timed to the game's own release (EventSpellShoot): no filler, every beat is his.
+    //   the huff (0-1.0 s): paw to snout, head dips to the pinch, a violent snort throws head and chest back, a cloud of
+    //     green wyrdstone dust bursts from his snout; he shudders it through, eyes igniting.
+    //   the rise (1.0 s to the release): he stretches tall, hips up, chest arched, head back with jaws agape; the staff is
+    //     thrust straight up at arm's length, circling and trembling harder as the power builds; the left claw clutches
+    //     at the sky. The green light swells.
+    //   the slam (the release): both paws drive the staff butt-first into the ground before him as he drops into a deep
+    //     crouch, head snapping forward to glare at the mark; a burst of warp and dust at the staff's foot.
+    //   then he rises out of it, breathing hard, back into his stance.
+    static Transform cpSp1, cpSp2, cpLegL1, cpLegL2, cpLegL3, cpLegR1, cpLegR2, cpLegR3; static UnitController cpBonesFor;
+    static float cpFootFix; static bool cpRiseFx;
     static void ThanquolSnuff(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
+        if (cpBonesFor != uc)
+        {
+            Transform root = uc.animator.transform; cpBonesFor = uc;
+            cpSp1 = FindDeep(root, "rig_spine1"); cpSp2 = FindDeep(root, "rig_spine2");
+            cpLegL1 = FindDeep(root, "rig_LLeg11"); cpLegL2 = FindDeep(root, "rig_LLeg12"); cpLegL3 = FindDeep(root, "rig_LLeg21");
+            cpLegR1 = FindDeep(root, "rig_RLeg11"); cpLegR2 = FindDeep(root, "rig_RLeg12"); cpLegR3 = FindDeep(root, "rig_RLeg21");
+        }
         Transform la = g.l[1], lf = g.l[3], lp = g.l[5], ra = g.r[1], rf = g.r[3], rp = g.r[5];
-        Vector3 snout = (g.mouth != null ? g.mouth.position : g.head.position + fwd * 0.08f) + fwd * 0.05f - up * 0.02f;
-        float toSnout = CpSm(t / 0.32f), snort = Mathf.Clamp01((t - 0.32f) / 0.30f), power = CpSm((t - 0.62f) / 0.35f);
-        if (cpRelT < 0f && t > 1.05f) cpRelT = t;   // v337: the slam comes after the raise even when the game does not report the release
+        if (cpRelT < 0f && t > 4.2f) cpRelT = t;   // no release heard: he slams anyway
         float rel = cpRelT >= 0f ? t - cpRelT : -1f;
-        float slam = rel >= 0f ? CpSm(rel / 0.12f) : 0f, settle = rel >= 0f ? CpSm((rel - 0.45f) / 0.5f) : 0f;
-        float jerk = Mathf.Sin(Mathf.PI * Mathf.Clamp01(snort * 1.6f)) * (snort < 1f ? 1f : 0f);
-        float tremble = power * (1f - slam);
+        float slam = rel >= 0f ? CpSm(rel / 0.13f) : 0f;              // the drive down: fast
+        float rec = rel >= 0f ? CpSm((rel - 0.55f) / 0.65f) : 0f;      // rising out of the crouch
+        float huffIn = CpSm(t / 0.30f), snort = Mathf.Clamp01((t - 0.38f) / 0.5f);
+        float jerk = t < 0.38f ? 0f : Mathf.Exp(-(t - 0.38f) * 4.5f) * CpSm((t - 0.38f) / 0.06f);   // the kick of the snort, dying away
+        float rise = CpSm((t - 0.95f) / 0.55f) * (1f - slam);
+        float build = Mathf.Clamp01((t - 0.95f) / 2.5f) * (1f - slam);   // the power grows the longer he holds it
+        float crouch = slam * (1f - rec);
+        float huffArm = huffIn * (1f - CpSm((t - 0.75f) / 0.3f));        // the paw at his snout, then away
+        Vector3 snout = (g.mouth != null ? g.mouth.position : g.head.position + fwd * 0.08f) + fwd * 0.05f - up * 0.02f;
+        Vector3 nz = new Vector3(Mathf.PerlinNoise(t * 11f, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t * 11f) - 0.5f, Mathf.PerlinNoise(t * 11f, 1.9f) - 0.5f);
+        float breathe = Mathf.Sin(t * 5.5f) * (0.4f + 0.6f * crouch + 0.6f * rec * (1f - CpSm((rel - 1.6f) / 1.2f)));
 
-        if (!cpPuff && t >= 0.36f)
-        {   // the snort
-            cpPuff = true;
-            Fx("fx_spell_warp_accretion_launch_01", snout);
-            if (cpSniffClip == null) cpSniffClip = MakeSniff();
-            NurglePlay(cpSniffClip, snout, uc, 0.9f, UnityEngine.Random.Range(0.95f, 1.06f));
+        // the whole body: up on his toes for the rise, deep into his haunches on the slam; the feet stay planted
+        Vector3 hL = Vector3.zero, hR = Vector3.zero; Quaternion qL = Quaternion.identity, qR = Quaternion.identity;
+        bool legs = cpPelvis != null && cpLegL1 != null && cpLegL2 != null && cpLegL3 != null && cpLegR1 != null && cpLegR2 != null && cpLegR3 != null;
+        if (legs) { hL = cpLegL3.position; hR = cpLegR3.position; qL = cpLegL3.rotation; qR = cpLegR3.rotation; }
+        if (cpPelvis != null)
+        {
+            float dy = (0.035f * rise - 0.15f * crouch + 0.012f * breathe) * w;
+            cpPelvis.position += up * dy - fwd * 0.04f * crouch * w;
+            if (legs)
+            {
+                TwoBoneIK(cpLegL1, cpLegL2, cpLegL3, hL, cpLegL2.position + fwd * 0.4f, 1f); cpLegL3.rotation = qL;
+                TwoBoneIK(cpLegR1, cpLegR2, cpLegR3, hR, cpLegR2.position + fwd * 0.4f, 1f); cpLegR3.rotation = qR;
+            }
         }
-        Vector3 nz = new Vector3(Mathf.PerlinNoise(t * 9f, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t * 9f) - 0.5f, Mathf.PerlinNoise(t * 9f, 1.9f) - 0.5f) * 0.03f * tremble;
+        // the spine: thrown back by the snort, arched tall in the rise, hunched hard over the slam; it heaves as he breathes
+        float bend = -14f * jerk - 12f * rise + 30f * crouch + 2f * breathe;
+        CpTurn(cpSp1, right, bend * 0.25f * w); CpTurn(cpSp2, right, bend * 0.35f * w); CpTurn(g.sp3, right, bend * 0.4f * w);
+        CpTurn(g.sp3, up, (6f * rise * Mathf.Sin(t * 2.1f) + 8f * nz.x * build) * w);   // a living sway, a shudder as the power builds
 
-        // left paw: snout, then the claw flung at the mark
-        Vector3 claw = la.position + (tgt - la.position).normalized * 0.62f;
-        Vector3 lpT = Vector3.Lerp(lp.position, snout, toSnout * (1f - power));
-        lpT = Vector3.Lerp(lpT, claw + nz, power * (1f - settle));
-        TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.30f - up * 0.15f, w);
-        if (power > 0f)
-        {   // palm out at the mark
-            Vector3 d = (tgt - lp.position).normalized;
-            lp.rotation = Quaternion.Slerp(lp.rotation, Quaternion.FromToRotation(lp.position - lf.position, d) * lp.rotation, power * (1f - settle) * w * 0.6f);
-        }
-
-        // right paw: the staff raised high, then slammed forward and down (v337: the staff itself is aimed, not only the paw)
-        Vector3 high = g.head.position + up * 0.30f + right * 0.20f + fwd * 0.04f + nz;
-        Vector3 down = ra.position + fwd * 0.48f - up * 0.10f + right * 0.06f;
-        Vector3 rpT = Vector3.Lerp(rp.position, high, power);
-        rpT = Vector3.Lerp(rpT, down, slam);
-        float rw = w * (1f - settle);
-        TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.30f - up * 0.10f - fwd * 0.10f, rw);
+        // the right paw and the staff: up at arm's length, circling; then driven down before him, butt first
+        float circ = t * 3.1f;
+        Vector3 sway = (right * Mathf.Cos(circ) + fwd * Mathf.Sin(circ)) * (0.05f + 0.04f * build);
+        Vector3 high = ra.position + up * 0.66f + fwd * 0.06f + right * 0.05f + sway + nz * 0.05f * build;
+        Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
+        Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
+        rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
+        float rw = w * Mathf.Max(rise, slam * (1f - rec));
+        TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.35f - fwd * 0.10f, rw);
         Vector3 ax = CpStaffAxis(uc);
         if (ax != Vector3.zero)
         {
-            Vector3 want = Vector3.Slerp((up * 0.95f + fwd * 0.15f).normalized, (fwd * 0.75f - up * 0.65f).normalized, slam);
-            float sw = rw * Mathf.Max(power, slam);
-            rp.rotation = Quaternion.Slerp(rp.rotation, Quaternion.FromToRotation(ax, want) * rp.rotation, sw);
+            Vector3 upTilt = (up + sway * 2.2f + nz * 0.12f * build).normalized;
+            Vector3 want = Vector3.Slerp(upTilt, (up * 0.97f + fwd * 0.06f).normalized, slam);
+            rp.rotation = Quaternion.Slerp(rp.rotation, Quaternion.FromToRotation(ax, want) * rp.rotation, rw);
+        }
+        // the staff's foot lands on the ground: settle the drive on the stones (learned frame by frame)
+        Vector3 foot;
+        if (slam > 0.5f && rec < 0.01f && CpStaffFoot(out foot))
+            cpFootFix = Mathf.Clamp(cpFootFix + (uc.transform.position.y + 0.02f - foot.y) * 0.5f, -0.35f, 0.35f);
+
+        // the left paw: the pinch to his snout, the claw clutched at the sky, then both paws on the staff for the slam
+        Vector3 sky = la.position + up * 0.42f - right * 0.30f + fwd * 0.12f + nz * 0.05f * build;
+        Vector3 grip = rp.position - up * 0.22f + fwd * 0.02f;
+        Vector3 lpT = Vector3.Lerp(lp.position, snout, huffArm);
+        lpT = Vector3.Lerp(lpT, sky, rise);
+        lpT = Vector3.Lerp(lpT, grip, slam * (1f - rec));
+        float lw = w * Mathf.Max(huffArm, Mathf.Max(rise, slam * (1f - rec)));
+        TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.35f - up * 0.10f, lw);
+        if (rise > 0.05f)
+        {   // claws splayed to the sky
+            Vector3 d = (up - right * 0.4f).normalized;
+            lp.rotation = Quaternion.Slerp(lp.rotation, Quaternion.FromToRotation(lp.position - lf.position, d) * lp.rotation, rise * 0.5f * w);
+        }
+
+        // the head: dips to the pinch, whips back on the snort with a shake, howls at the sky, then glares at the mark
+        float dip = 12f * huffIn * (1f - snort);
+        float shake = Mathf.Sin(t * 38f) * 9f * jerk;
+        float yaw = CpYawTo(g.head, fwd, tgt, 35f) * slam * (1f - rec * 0.5f) + shake;
+        float pitch = dip - 38f * jerk - 24f * rise + 16f * crouch + Mathf.Sin(t * 47f) * 2.5f * build;
+        CpHead(g, right, up, pitch * w, yaw * w);
+        if (g.mouth != null)
+        {   // jaws agape: the snort, the howl, the roar of the slam
+            float open = Mathf.Max(jerk * 0.7f, Mathf.Max(rise * (0.6f + 0.4f * build), crouch));
+            CpTurn(g.mouth, right, 22f * open * w);
+        }
+
+        // effects: the cloud of the huff, sparks gathering on the rise, the burst of the slam
+        if (!cpPuff && t >= 0.40f)
+        {
+            cpPuff = true;
+            Fx("fx_spell_warp_accretion_launch_01", snout);
+            WarpPuff(snout, (up * 0.7f + fwd * 0.6f).normalized, 46, 0.55f);
+            if (cpSniffClip == null) cpSniffClip = MakeSniff();
+            NurglePlay(cpSniffClip, snout, uc, 1.0f, UnityEngine.Random.Range(0.92f, 1.04f));
+            Log("cast pose: Thanquol snorts the wyrdstone (a green cloud)"); TestSeen("cast_huff_cloud");
+        }
+        if (!cpRiseFx && rise > 0.9f)
+        {
+            cpRiseFx = true;
+            Fx("fx_spell_warp_accretion_launch_01", rp.position + up * 0.9f);
+            Log("cast pose: Thanquol raises the staff to the sky");
         }
         if (!cpSlam && slam > 0.85f)
         {
             cpSlam = true;
-            Vector3 at = g.wr != null ? g.wr.position + up * 0.35f : rp.position + up * 0.3f;
-            Fx("fx_spell_warp_accretion_launch_01", at);
-            Log("cast pose: Thanquol slams the staff down");
+            Vector3 at = CpStaffFoot(out foot) ? foot : uc.transform.position + fwd * 0.5f;
+            at.y = uc.transform.position.y + 0.05f;
+            Fx("fx_skill_warp_globe_impact_01", at);
+            Fx("fx_spell_warp_accretion_launch_01", at + up * 0.2f);
+            WarpPuff(at, up, 60, 0.9f);
+            Log("cast pose: Thanquol slams the staff down" + (cpRelT >= 0f ? " on the release (" + cpRelT.ToString("0.00") + " s)" : "")); TestSeen("cast_slam_release");
         }
 
-        // the head: thrown back by the snort, with a shudder; then glaring at the mark, chin up
-        float yaw = CpYawTo(g.head, fwd, tgt, 35f) * power;
-        float pitch = -22f * jerk + Mathf.Sin(t * 55f) * 3f * jerk - 6f * power + 10f * slam * (1f - settle);
-        CpTurn(g.sp3, right, (12f * slam * (1f - settle) - 4f * power * (1f - slam)) * w);
-        CpHead(g, right, up, pitch * w, yaw * w);
-
-        // his eyes burn
-        float glow = CpSm((t - 0.36f) / 0.2f) * (1f - settle * 0.7f);
-        CpLight(g.head.position + fwd * 0.12f + up * 0.04f, new Color(0.45f, 1f, 0.2f), glow * w * (1.3f + 0.5f * Mathf.Sin(t * 13f) + 2.5f * slam * (1f - settle)), 1.4f);
+        // his eyes burn, brighter as the power builds, a flare on the slam
+        float glow = CpSm((t - 0.38f) / 0.2f) * (1f - rec * 0.7f);
+        CpLight(g.head.position + fwd * 0.12f + up * 0.04f, new Color(0.45f, 1f, 0.2f), glow * w * (1.2f + 1.6f * build + 0.4f * Mathf.Sin(t * 13f) + 3.5f * slam * (1f - rec)), 1.4f + 2.0f * slam * (1f - rec));
+    }
+    // the staff's foot in the world (the lowest end of its mesh)
+    static bool CpStaffFoot(out Vector3 foot)
+    {
+        foot = Vector3.zero;
+        SkinnedMeshRenderer sk = cpStaffR as SkinnedMeshRenderer;
+        if (sk == null || sk.sharedMesh == null || sk.bones == null || sk.bones.Length == 0 || sk.bones[0] == null || sk.sharedMesh.bindposes.Length == 0) return false;
+        Bounds b = sk.sharedMesh.bounds;
+        foot = (sk.bones[0].localToWorldMatrix * sk.sharedMesh.bindposes[0].inverse).MultiplyPoint(new Vector3(b.center.x, b.min.y, b.center.z));
+        return true;
+    }
+    // a burst of green wyrdstone dust
+    static void WarpPuff(Vector3 at, Vector3 dir, int n, float speed)
+    {
+        try
+        {
+            if (smokeMat == null) { GameObject tmp = new GameObject("smoke_mat_maker"); AddCenserSmoke(tmp); UnityEngine.Object.Destroy(tmp); }
+            if (smokeMat == null) return;
+            GameObject go = new GameObject("thanquol_wyrdstone_cloud");
+            go.transform.position = at; go.transform.rotation = Quaternion.LookRotation(dir);
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ps.startLifetime = 1.8f; ps.startSpeed = speed; ps.startSize = 0.22f;
+            ps.startColor = new Color(0.45f, 0.95f, 0.30f, 0.45f); ps.gravityModifier = -0.03f;
+            ps.simulationSpace = ParticleSystemSimulationSpace.World; ps.maxParticles = n; ps.emissionRate = 0f; ps.loop = false;
+            try { var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 35f; sh.radius = 0.04f; } catch { }
+            try { var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(1f, 2.2f))); } catch { }
+            try { var col = ps.colorOverLifetime; col.enabled = true; Gradient gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(new Color(0.6f, 1f, 0.35f), 0f), new GradientColorKey(new Color(0.35f, 0.5f, 0.3f), 1f) }, new[] { new GradientAlphaKey(0.8f, 0f), new GradientAlphaKey(0f, 1f) }); col.color = new ParticleSystem.MinMaxGradient(gr); } catch { }
+            try { var vl = ps.limitVelocityOverLifetime; vl.enabled = true; vl.dampen = 0.15f; vl.limit = new ParticleSystem.MinMaxCurve(0.05f); } catch { }
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = smokeMat;
+            ps.Emit(n);
+            UnityEngine.Object.Destroy(go, 3f);
+        }
+        catch (Exception e) { Log("wyrdstone cloud skipped: " + e.Message); }
     }
 
     // v337: the staff's own length in the world (mesh +y runs from the foot to the sigil)
