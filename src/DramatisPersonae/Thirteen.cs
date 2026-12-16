@@ -53,7 +53,7 @@ public static partial class DramatisPersonae
             holder = go.AddComponent<ThirteenShade>();
             holder.umc = go.GetComponent<UnitMenuController>(); holder.call = call;
             shadePool.Add(holder);
-        }, () => { if (holder != null) holder.loaded = true; }));
+        }, () => { if (holder != null) { holder.loaded = true; try { AnimationClip c = ShadeClip(holder.GetComponent<Animator>()); if (c != null) shadeClipLen = c.length; } catch { } } }));   // v372: the swing's length known before the first strike
     }
 
     // v371: the damage lands at the release (the game's projectile hit), but SpellCurse only comes at the end of the
