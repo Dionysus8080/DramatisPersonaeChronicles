@@ -139,6 +139,21 @@ public static partial class DramatisPersonae
             return bill;
     }
 
+    // v368: HideoutCamp.Enter end: a bill whose slide never came (skirmish, max rank) is shown back in the camp
+    public static void KratchAmmoLeftover()
+    {
+        try
+        {
+            if (ammoBills.Count == 0) return;
+            string text = string.Join("\n\n", new List<string>(ammoBills.Values).ToArray()); ammoBills.Clear();
+            ConfirmationPopupView pop = PandoraSingleton<HideoutManager>.Instance.messagePopup;
+            pop.ShowLocalized(PandoraSingleton<LocalizationManager>.Instance.GetStringById("kratch_ammo_title"), text, null);
+            pop.HideCancelButton();
+            Log("ammo: bill shown in the camp (no experience slide for him)"); TestSeen("kratch_bill_shown");
+        }
+        catch (Exception e) { Debug.LogError("[Personae] Kratch ammo leftover popup failed: " + e); }
+    }
+
     // EndGameXPModule.Set(endUnit, unit) end: on Kratch's slide
     public static void KratchAmmoPopup(Unit unit)
     {

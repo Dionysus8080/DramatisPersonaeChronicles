@@ -308,6 +308,8 @@ public static class PersonaePatcher
             BeforeRets(M(T("Progressor"), "EndGameWarbandProgress", 2), il => new[] { il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Ldarg_2), il.Create(OpCodes.Call, H("KratchAmmoBill")) });
             var xs = T("EndGameXPModule").Methods.Single(m => m.Name == "Set" && m.Parameters.Count == 2);
             BeforeRets(xs, il => new[] { il.Create(OpCodes.Ldarg_2), il.Create(OpCodes.Call, H("KratchAmmoPopup")) });
+            // v368: the XP slide is skipped for skirmishes and max-rank heroes: any bill not shown yet shows in the camp
+            BeforeRets(T("HideoutCamp").Methods.Single(m => m.Name.EndsWith("Enter") && m.Parameters.Count == 1 && m.HasBody), il => new[] { il.Create(OpCodes.Call, H("KratchAmmoLeftover")) });
             Out("kratch ammo hooks");
         }
 
