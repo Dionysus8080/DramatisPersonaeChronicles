@@ -166,6 +166,7 @@ public static partial class DramatisPersonae
     static Transform cpPelvis; static Quaternion cpPelvisQ; static Vector3 cpPelvisP;
     static readonly List<Transform> cpStanceB = new List<Transform>(); static readonly List<Quaternion> cpStanceQ = new List<Quaternion>();
     static Quaternion cpStancePQ; static Vector3 cpStancePP;
+    static readonly List<Transform> cpWpnB = new List<Transform>(); static readonly List<Quaternion> cpWpnQ = new List<Quaternion>(); static readonly List<Vector3> cpWpnP = new List<Vector3>();
     static void CpWholeSkeleton(UnitController uc, List<Transform> into)
     {
         into.Clear();
@@ -187,6 +188,11 @@ public static partial class DramatisPersonae
         {
             CpWholeSkeleton(uc, cpStanceB);
             foreach (Transform b in cpStanceB) cpStanceQ.Add(b.localRotation);
+            // v362: Thanquol's weapon bones too (the staff rides rig_weaponR): the game's sheathe swung it over his back
+            cpWpnB.Clear(); cpWpnQ.Clear(); cpWpnP.Clear();
+            if (!IsSkrolk(uc.unit))
+                foreach (string wn in new[] { "rig_weaponR", "rig_weaponL" })
+                { Transform wb = FindDeep(uc.animator.transform, wn); if (wb != null) { cpWpnB.Add(wb); cpWpnQ.Add(wb.localRotation); cpWpnP.Add(wb.localPosition); } }
             Transform pv = FindDeep(uc.animator.transform, "rig_pelvis");
             if (pv != null) { cpStancePQ = Quaternion.Inverse(uc.transform.rotation) * pv.rotation; cpStancePP = uc.transform.InverseTransformPoint(pv.position); }
         }
@@ -216,6 +222,11 @@ public static partial class DramatisPersonae
             cpPelvis.position = Vector3.Lerp(cpPelvis.position, uc.transform.TransformPoint(cpPelvisP), w);
         }
         for (int i = 0; i < cpHoldB.Count; i++) if (cpHoldB[i] != null) cpHoldB[i].localRotation = Quaternion.Slerp(cpHoldB[i].localRotation, cpHoldQ[i], w);
+        for (int i = 0; i < cpWpnB.Count; i++) if (cpWpnB[i] != null)
+        {   // v362: the staff stays in his paw as it was in his stance (our gesture then turns the paw)
+            cpWpnB[i].localRotation = Quaternion.Slerp(cpWpnB[i].localRotation, cpWpnQ[i], w);
+            cpWpnB[i].localPosition = Vector3.Lerp(cpWpnB[i].localPosition, cpWpnP[i], w);
+        }
     }
     // v361: hook, SpellCasting.Enter start: the cast begins here, before the game plays its sequence, so the pose holds
     // every bone from the very first frame; no vanilla casting frame is ever drawn (the clip-watching start stays as a fallback)
@@ -266,12 +277,19 @@ public static partial class DramatisPersonae
         }
         if (g != null) CpFromAnimator(g);
         float t = Time.time - cpT0;
-        if (g == null || uc.unit == null || uc.unit.Status == UnitStateId.OUT_OF_ACTION || t > 9f) { CastRestore(); return false; }
+        if (g == null || uc.unit == null || uc.unit.Status == UnitStateId.OUT_OF_ACTION || t > 9.5f) { CastRestore(); return false; }
         // when it ends: after the release, once the game's cast clip is over; without a release, once he is idle again
         if (cpEndT < 0f)
         {
             bool idle = uc.animator != null && TopClip(uc.animator).ToLower().Contains("idle");
-            if ((cpRelT >= 0f && t > cpRelT + 0.9f && idle) || (cpRelT >= 0f && t > cpRelT + 1.6f) || (cpRelT < 0f && t > 2.0f && idle) || t > 4f) cpEndT = t;   // v337: never held up for long
+            if (!cpSkrolk)
+            {   // v362: the game's cast clip (sheathe, cast, unsheathe) runs about 5 s, far past our snuff and slam; letting go at
+                // 2.6 s showed its deep bow and its own staff raise after ours. He now stays held in his stance until no
+                // trace of the cast clip is left on any layer (8 s at most)
+                bool over = idle && (uc.animator == null || CpCastClip(uc.animator).Length == 0);
+                if ((cpRelT >= 0f && t > cpRelT + 0.9f && over) || t > 8f) { cpEndT = t; Log("cast pose: Thanquol let go after " + t.ToString("0.0") + " s (" + (over ? "the game's cast is over" : "time limit") + ")"); TestSeen("cast_hold_to_end"); }
+            }
+            else if ((cpRelT >= 0f && t > cpRelT + 0.9f && idle) || (cpRelT >= 0f && t > cpRelT + 1.6f) || (cpRelT < 0f && t > 2.0f && idle) || t > 4f) cpEndT = t;   // v337: never held up for long
         }
         float w = CpSm(t / 0.15f);
         float done = 0f;
@@ -587,7 +605,7 @@ public static partial class DramatisPersonae
         cpLight = null; cpBack = null; cpBackFull = null; cpSwapped = false; cpUnit = null;
         try { foreach (var kv in cpAnim) if (kv.Key != null) kv.Key.localRotation = kv.Value; } catch { }   // v332: hand the bones back as the animator left them
         cpAnim.Clear(); cpWrote.Clear(); cpStale = 0; cpStaleLogged = false;
-        cpHoldB.Clear(); cpHoldQ.Clear(); cpPelvis = null; cpTracked.Clear();
+        cpHoldB.Clear(); cpHoldQ.Clear(); cpPelvis = null; cpTracked.Clear(); cpWpnB.Clear(); cpWpnQ.Clear(); cpWpnP.Clear();
     }
 
     // ---- sounds
