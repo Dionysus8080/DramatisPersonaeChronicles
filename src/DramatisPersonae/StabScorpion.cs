@@ -71,6 +71,7 @@ public static partial class DramatisPersonae
             zsGuardQ = new Quaternion[g.all.Length];
             for (int i = 0; i < g.all.Length; i++) zsGuardQ[i] = g.idleOk ? g.idleQ[i] : g.all[i].localRotation;
             zsPelvisP = g.pelvis != null ? (g.idleOk ? g.idleP : g.pelvis.localPosition) : Vector3.zero;
+            SaHipsSnap(uc, g);   // v344
             zsSegFor = b; zsSegOrig = new Vector3[5]; zsNatural = 0f;
             for (int i = 1; i < 5; i++) { zsSegOrig[i] = b[i].localPosition; zsNatural += (b[i].position - b[i - 1].position).magnitude; }
             zsBlade = (b[4].TransformPoint(BLADE_TIP_LOCAL) - b[4].position).magnitude;
@@ -104,7 +105,7 @@ public static partial class DramatisPersonae
         for (int i = 0; i < g.all.Length; i++) if (g.all[i] != null) g.all[i].localRotation = Quaternion.Slerp(g.all[i].localRotation, zsGuardQ[i], hw);
         if (g.pelvis != null)
         {
-            g.pelvis.localPosition = Vector3.Lerp(g.pelvis.localPosition, zsPelvisP, hw);
+            SaHipsHold(uc, g, hw);   // v344: the whole model: hips in his own frame
             float lunge = s * (1f - r);
             Vector3 off = (-up * 0.13f - fwd * 0.07f) * c * (1f - s)                  // sunk low and drawn back
                         + fwd * 0.36f * lunge                                         // the spring forward

@@ -16,7 +16,8 @@ public static partial class DramatisPersonae
     class StabArmRig { public Transform[] r = new Transform[6], l = new Transform[6]; public Transform wr, wl; public Quaternion[] sr = new Quaternion[6], sl = new Quaternion[6];
         public Transform[] sp = new Transform[3]; public Quaternion[] ss = new Quaternion[3];
         public Transform[] all; public Quaternion[] allQ; public Transform pelvis; public Vector3 pelvisP;
-        public Quaternion[] idleQ; public Vector3 idleP; public bool idleOk, idleCqc; }
+        public Quaternion[] idleQ; public Vector3 idleP; public bool idleOk, idleCqc;
+        public Quaternion idleUQ, holdUQ; public Vector3 idleUP, holdUP; }   // v344: the hips in the unit's own frame
     static readonly Dictionary<int, StabArmRig> stabRigs = new Dictionary<int, StabArmRig>();
     static UnitController saUnit; static float saT0, saEndT = -1f; static int saStrike; static bool saFinal, saSnap;
     static bool saFailed, saGuardChecked;
@@ -128,6 +129,23 @@ public static partial class DramatisPersonae
             }
     }
 
+    // v344 (rule "the whole model, always"): the hips are held in the unit's own frame, rotation and position, not only
+    // relative to their parent, so the game's attack clip cannot tip, spin or shift the whole skeleton under ours
+    static void SaHipsSnap(UnitController uc, StabArmRig g)
+    {
+        if (g.pelvis == null) return;
+        if (g.idleOk) { g.holdUQ = g.idleUQ; g.holdUP = g.idleUP; }
+        else { g.holdUQ = Quaternion.Inverse(uc.transform.rotation) * g.pelvis.rotation; g.holdUP = uc.transform.InverseTransformPoint(g.pelvis.position); }
+        if (!saHipsLogged) { saHipsLogged = true; Log("stab arms: Snikch's hips held in his own frame (whole model)"); TestSeen("stab_hips"); }
+    }
+    static bool saHipsLogged;
+    static void SaHipsHold(UnitController uc, StabArmRig g, float w)
+    {
+        if (g.pelvis == null) return;
+        g.pelvis.rotation = Quaternion.Slerp(g.pelvis.rotation, uc.transform.rotation * g.holdUQ, w);
+        g.pelvis.position = Vector3.Lerp(g.pelvis.position, uc.transform.TransformPoint(g.holdUP), w);
+    }
+
     static void HoldGuard(Transform[] a, Quaternion[] snap, float w)
     {
         for (int i = 0; i < 6; i++) a[i].localRotation = Quaternion.Slerp(a[i].localRotation, snap[i], w);
@@ -159,7 +177,7 @@ public static partial class DramatisPersonae
         g.idleCqc |= cqc;
         if (g.idleQ == null) g.idleQ = new Quaternion[g.all.Length];
         for (int i = 0; i < g.all.Length; i++) if (g.all[i] != null) g.idleQ[i] = g.all[i].localRotation;
-        if (g.pelvis != null) g.idleP = g.pelvis.localPosition;
+        if (g.pelvis != null) { g.idleP = g.pelvis.localPosition; g.idleUQ = Quaternion.Inverse(uc.transform.rotation) * g.pelvis.rotation; g.idleUP = uc.transform.InverseTransformPoint(g.pelvis.position); }
         if (!g.idleOk || (cqc && !loggedCqc)) { g.idleOk = true; if (cqc) loggedCqc = true; Log("stab arms: learned Snikch's " + (cqc ? "combat guard" : "stance") + " (" + g.all.Length + " bones)"); }
     }
 
@@ -173,7 +191,7 @@ public static partial class DramatisPersonae
         {
             saSnap = false;
             for (int i = 0; i < g.all.Length; i++) g.allQ[i] = g.idleOk ? g.idleQ[i] : g.all[i].localRotation;
-            if (g.pelvis != null) g.pelvisP = g.idleOk ? g.idleP : g.pelvis.localPosition;
+            if (g.pelvis != null) { g.pelvisP = g.idleOk ? g.idleP : g.pelvis.localPosition; SaHipsSnap(uc, g); }
             // the guard arms and spine come from the same pose (the whole body is set to it first, below)
             var keep = new Quaternion[g.all.Length];
             for (int i = 0; i < g.all.Length; i++) { keep[i] = g.all[i].localRotation; g.all[i].localRotation = g.allQ[i]; }
@@ -208,7 +226,7 @@ public static partial class DramatisPersonae
         bool right = saStrike % 2 == 0;
         // 0) v134: the whole body (legs, hips, everything but the tail) stays in the guard it had as the strike began
         for (int i = 0; i < g.all.Length; i++) if (g.all[i] != null) g.all[i].localRotation = Quaternion.Slerp(g.all[i].localRotation, g.allQ[i], hw);
-        if (g.pelvis != null) g.pelvis.localPosition = Vector3.Lerp(g.pelvis.localPosition, g.pelvisP, hw);
+        SaHipsHold(uc, g, hw);   // v344: the whole model: hips in his own frame (the game's clip cannot tip or shift him)
         // 1) hold the guard: spine, neck and both arms as they were when the strike began
         for (int i = 0; i < 3; i++) if (g.sp[i] != null) g.sp[i].localRotation = Quaternion.Slerp(g.sp[i].localRotation, g.ss[i], hw);
         HoldGuard(g.r, g.sr, hw); HoldGuard(g.l, g.sl, hw);
