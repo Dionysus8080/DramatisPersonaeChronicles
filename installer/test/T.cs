@@ -1,7 +1,7 @@
 using System; using System.IO; using System.Linq; using System.Collections.Generic; using System.Security.Cryptography; using System.IO.Compression;
 // v209 installer tests: the mod must never create, change or delete a file of MMM's or of the base game.
 static class T {
-  static readonly string DS = Environment.GetEnvironmentVariable("DOORSTOP_DIR") ?? Path.GetFullPath("../../third_party/doorstop");   // x86/ and x64/ winhttp.dll
+  const string DS = "/tmp/claude-0/s/946484113578/scratchpad/doorstop_bin";
   static void W(string p, string s) { Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, s); }
   static string R(string p) => File.Exists(p) ? File.ReadAllText(p) : "<missing>";
   static int fails;
@@ -59,13 +59,22 @@ static class T {
     string vmd = InstallerCore.VolumeModeDir(game);
     Check(File.Exists(Path.Combine(vmd, "lite.txt")) && File.Exists(Path.Combine(vmd, "ai_full.txt")) && !File.Exists(Path.Combine(pd, "lite.txt")), "mode files lite + ai_full, in the volume's own folder");
     Check(InstallerCore.CurrentOptions(game).Player == PersonaMode.Lite && InstallerCore.CurrentOptions(game).AI == PersonaMode.Power, "options read back");
-    Check(File.Exists(Path.Combine(vmd, "opposition_matched.txt")) && InstallerCore.CurrentOptions(game).Matched, "v294: matched opposition written and read back");
+    string cmd = InstallerCore.CoreModeDir(game);   // v308: the Core's options in DramatisPersonae/Core/
+    Check(File.Exists(Path.Combine(cmd, "opposition_matched.txt")) && InstallerCore.CurrentOptions(game).Matched, "v294: matched opposition written and read back");
+    Check(File.Exists(Path.Combine(cmd, "chronicle_deeds.txt")) && File.Exists(Path.Combine(cmd, "melee_variety_all.txt")) && InstallerCore.CurrentOptions(game).Deeds && InstallerCore.CurrentOptions(game).Variety, "v308: Core defaults (deeds, melee variety) written and read back");
     Console.WriteLine("state: " + InstallerCore.InstalledState(game));
     // the game made its patched copy and database in our folder: a reinstall clears them so they are remade
     W(Path.Combine(game, InstallerCore.OurDir, "managed/Assembly-CSharp.dll"), "stale copy"); W(Path.Combine(game, InstallerCore.OurDir, "db/mordheim_DP"), "stale db");
     InstallerCore.Install(game, data, new InstallOptions { Player = PersonaMode.Power, AI = PersonaMode.Lite }, Console.WriteLine, (i, n) => { });
     Check(!File.Exists(Path.Combine(vmd, "lite.txt")) && !File.Exists(Path.Combine(vmd, "ai_full.txt")) && File.Exists(Path.Combine(vmd, "ai_lite.txt")), "options changed");
-    Check(!File.Exists(Path.Combine(vmd, "opposition_matched.txt")) && !InstallerCore.CurrentOptions(game).Matched, "v294: matched opposition off again");
+    Check(!File.Exists(Path.Combine(cmd, "opposition_matched.txt")) && !InstallerCore.CurrentOptions(game).Matched, "v294: matched opposition off again");
+    InstallerCore.Install(game, data, new InstallOptions { Player = PersonaMode.Power, AI = PersonaMode.Lite, Deeds = false, Variety = false }, Console.WriteLine, (i, n) => { });
+    Check(!File.Exists(Path.Combine(cmd, "chronicle_deeds.txt")) && !File.Exists(Path.Combine(cmd, "melee_variety_all.txt")) && !InstallerCore.CurrentOptions(game).Deeds && !InstallerCore.CurrentOptions(game).Variety, "v308: Core options off again");
+    InstallerCore.Install(game, data, new InstallOptions { Player = PersonaMode.Lite, AI = PersonaMode.Off, Core = false }, Console.WriteLine, (i, n) => { });
+    Check(!File.Exists(Path.Combine(cmd, "core_off.txt")) && InstallerCore.CurrentOptions(game).Core && File.Exists(Path.Combine(cmd, "chronicle_deeds.txt")), "v309: Personae in play keep the Core on");
+    InstallerCore.Install(game, data, new InstallOptions { Player = PersonaMode.Off, AI = PersonaMode.Off, Core = false, Matched = true }, Console.WriteLine, (i, n) => { });
+    Check(File.Exists(Path.Combine(cmd, "core_off.txt")) && !File.Exists(Path.Combine(cmd, "chronicle_deeds.txt")) && !File.Exists(Path.Combine(cmd, "opposition_matched.txt")) && !InstallerCore.CurrentOptions(game).Core, "v309: no Personae: the Core can be turned off");
+    InstallerCore.Install(game, data, new InstallOptions { Player = PersonaMode.Power, AI = PersonaMode.Lite }, Console.WriteLine, (i, n) => { });
     Check(!File.Exists(Path.Combine(game, InstallerCore.OurDir, "managed/Assembly-CSharp.dll")) && !File.Exists(Path.Combine(game, InstallerCore.OurDir, "db/mordheim_DP")), "reinstall clears the made copy and database");
     Same(before, Snap(game), "reinstall: MMM and game files still untouched");
     // v218: a reinstall is a clean one: stray files and switches in our folder go, every file is copied afresh
@@ -132,7 +141,7 @@ static class T {
     Same(before, Snap(game), "uninstall after repair: a clean MMM game");
 
     // the real restore kit (MMM's and the game's untouched files) is recognised as such
-    string realKit = Environment.GetEnvironmentVariable("DP_RESTORE_KIT") ?? "";   // optional: a zip of MMM's and the game's untouched files
+    string realKit = "/home/user/DP_restore_kit_for_your_install.zip";
     if (File.Exists(realKit)) {
       string keep = InstallerCore.VanillaBundleMd5; InstallerCore.VanillaBundleMd5 = "23f2993d8c11565d15bde0ae89691fa9";
       var rk = InstallerCore.LoadRepairs(realKit);

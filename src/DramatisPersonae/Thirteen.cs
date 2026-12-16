@@ -1,0 +1,213 @@
+// v332: ghosts only, the spell's own projectile and impact effects are gone (DB skill_fx), no extra hit flash.
+// v312: the Dreaded Thirteenth calls the Council's Stormvermin. As the spell lands, beside every foe it strikes a
+// Stormvermin steps out of nothing, swings its halberd once and is gone again. Only a picture: the spell's own damage
+// is the blow. The shades are menu models (as Kratch's slave is), loaded as the casting starts so they are ready
+// when it lands; they never join a warband, take no turn and are destroyed after the blow.
+// Off: thanquol/disable_thirteen_shades.txt
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public static partial class DramatisPersonae
+{
+    // v312 registry: a spell that calls a shade beside every foe it strikes (base spell -> who comes, armed with what)
+    public class ShadeCall { public UnitId unit; public ItemId weapon; public string name; public ShadeCall(UnitId u, ItemId w, string n) { unit = u; weapon = w; name = n; } }
+    static readonly Dictionary<int, ShadeCall> SHADE_CALLS = new Dictionary<int, ShadeCall>
+    {
+        { 1708, new ShadeCall(UnitId.BLACK_SKAVEN, ItemId.HALBERD, "Stormvermin") },   // the Dreaded Thirteenth: the Council's Stormvermin
+    };
+    static ShadeCall CallOf(int spell) { ShadeCall c; return SHADE_CALLS.TryGetValue(B(spell), out c) ? c : null; }
+    const int SHADES_MAX = 13;
+    static readonly Vector3 SHADE_PARK = new Vector3(0f, -500f, 0f);
+    static readonly List<ThirteenShade> shadePool = new List<ThirteenShade>();
+    static bool shadesFailed; static int shadeLogs;
+
+    static bool ShadesOn() { return !shadesFailed && !HasFile(ThanquolDir + "disable_thirteen_shades.txt"); }
+
+    // OnActivate: the casting begins, load as many shades as there are foes in reach (at least one)
+    static void ThirteenCast(ActionStatus action, UnitController owner)
+    {
+        if (action == null || owner == null || action.skillData == null || !ShadesOn()) return;
+        ShadeCall call = CallOf((int)action.skillData.Id); if (call == null) return;
+        shadePool.RemoveAll(s => s == null);
+        int want = 1;
+        try { if (owner.defenders != null) want = Mathf.Clamp(owner.defenders.Count, 1, SHADES_MAX); } catch { }
+        int idle = 0; foreach (ThirteenShade s in shadePool) if (!s.busy && s.call == call) idle++;
+        for (int i = idle; i < want; i++) LoadShade(owner, call);
+    }
+
+    static void LoadShade(UnitController host, ShadeCall call)
+    {
+        UnitSave us = new UnitSave(call.unit); us.stats.name = call.name;
+        Unit su = new Unit(us);
+        su.EquipItem(UnitSlotId.SET1_MAINHAND, call.weapon);
+        try { su.EquipItem(UnitSlotId.ARMOR, ItemId.HEAVY_ARMOR); } catch { }
+        try { su.EquipItem(UnitSlotId.HELMET, ItemId.HELMET); } catch { }
+        ThirteenShade holder = null;
+        host.StartCoroutine(UnitMenuController.LoadUnitPrefabAsync(su, go =>
+        {
+            go.name = "shade_" + call.name;
+            go.transform.position = SHADE_PARK;
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            Animator a = go.GetComponent<Animator>(); if (a != null) a.applyRootMotion = false;
+            holder = go.AddComponent<ThirteenShade>();
+            holder.umc = go.GetComponent<UnitMenuController>(); holder.call = call;
+            shadePool.Add(holder);
+        }, () => { if (holder != null) holder.loaded = true; }));
+    }
+
+    // SpellCurse.Enter: the spell has landed; one shade for every foe it struck
+    static void ThirteenLands(UnitController uc)
+    {
+        if (uc == null || uc.unit == null || !ShadesOn()) return;
+        ShadeCall call = CallOf((int)uc.currentSpellId); if (call == null) return;
+        if (!uc.currentSpellSuccess) return;
+        List<UnitController> foes = new List<UnitController>();
+        int team = TeamOf(uc);
+        try { if (uc.defenders != null) foreach (UnitController d in uc.defenders) if (d != null && d != uc && d.unit != null && TeamOf(d) != team && !foes.Contains(d)) foes.Add(d); } catch { }
+        if (foes.Count == 0) return;
+        shadePool.RemoveAll(s => s == null);
+        int used = 0;
+        for (int i = 0; i < foes.Count && i < SHADES_MAX; i++)
+        {
+            ThirteenShade s = shadePool.Find(x => !x.busy && x.call == call);
+            if (s == null) LoadShade(uc, call);   // arrives a moment late: Strike waits for it
+            if (s == null) { ShadeLater(uc, foes[i], i); continue; }
+            s.Strike(uc, foes[i], i * 0.15f); used++;
+        }
+        CLog(foes.Count == 1
+            ? "A " + call.name + " steps out of the dark beside " + CN(foes[0]) + ", strikes once and is gone."
+            : call.name + " step out of the dark beside " + foes.Count + " foes, strike once each and are gone.", uc);
+        TestSeen("th_shades");
+        if (shadeLogs++ < 6) Log("Dreaded Thirteenth: " + foes.Count + " shade(s) sent, " + used + " ready, " + shadePool.Count + " in the pool");
+    }
+
+    // the pool was short: the shade loading for this foe strikes as soon as it is ready
+    static readonly List<KeyValuePair<UnitController, UnitController>> shadeQueue = new List<KeyValuePair<UnitController, UnitController>>();
+    static void ShadeLater(UnitController caster, UnitController foe, int i) { shadeQueue.Add(new KeyValuePair<UnitController, UnitController>(caster, foe)); }
+    static void ShadeReady(ThirteenShade s)
+    {
+        if (shadeQueue.Count == 0) return;
+        KeyValuePair<UnitController, UnitController> kv = shadeQueue[0]; shadeQueue.RemoveAt(0);
+        if (kv.Value != null) s.Strike(kv.Key, kv.Value, 0f);
+    }
+
+
+    static AnimationClip ShadeClip(Animator an)
+    {
+        if (an == null || an.runtimeAnimatorController == null) return null;
+        string[] names = { "ska_hb_cqc_right_complete_01", "ska_hb_cqc_right_complete_02", "ska_2h_cqc_right_complete_01" };
+        foreach (string n in names) foreach (AnimationClip c in an.runtimeAnimatorController.animationClips) if (c != null && c.name == n) return c;
+        foreach (AnimationClip c in an.runtimeAnimatorController.animationClips) if (c != null && c.name.Contains("_hb_") && c.name.Contains("cqc_right_complete")) return c;
+        foreach (AnimationClip c in an.runtimeAnimatorController.animationClips) if (c != null && c.name.Contains("cqc_right_complete") && !c.name.Contains("fail")) return c;
+        return null;
+    }
+
+    // v332: the shades are ghosts of the Council's guard: pale, see-through, a cold green sheen, no shadow
+    static Shader ghostShader; static bool ghostLooked;
+    static void Ghostly(GameObject go)
+    {
+        if (!ghostLooked)
+        {
+            ghostLooked = true;
+            foreach (string n in new[] { "Mordheim/Bumped Diffuse Specular Transparent No Cull IBL", "Legacy Shaders/Transparent/Diffuse", "Transparent/Diffuse", "Particles/Additive" })
+            { ghostShader = Shader.Find(n); if (ghostShader != null) { Log("Dreaded Thirteenth: ghost shader " + n); break; } }
+        }
+        int n2 = 0;
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            Material[] ms = r.materials;
+            for (int i = 0; i < ms.Length; i++)
+            {
+                Material m = ms[i]; if (m == null) continue;
+                Color tint = new Color(0.55f, 0.78f, 0.62f, 1f);   // v337b: own shader kept, pale grave-green tint (alpha untouched at 1)
+                if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
+                if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.25f, 0.45f, 0.3f, 0.5f));
+                if (m.HasProperty("_GlowColor")) m.SetColor("_GlowColor", new Color(0.3f, 1f, 0.45f, 1f));
+                n2++;
+            }
+            r.materials = ms;
+        }
+        if (shadeLogs++ < 12) Log("Dreaded Thirteenth: shade made ghostly (" + n2 + " material(s))");
+        TestSeen("th_ghosts");
+    }
+
+    public static void GhostlyHook(GameObject go) { try { Ghostly(go); } catch (Exception e) { Log("Dreaded Thirteenth: ghost look failed: " + e.Message); } }
+    public static void ShadeError(Exception e) { shadesFailed = true; Debug.LogError("[Personae] thirteenth shades off: " + e); }
+    public static void ShadeLog(string s) { if (shadeLogs++ < 12) Log(s); }
+    public static void ShadeReadyHook(ThirteenShade s) { try { ShadeReady(s); } catch (Exception e) { ShadeError(e); } }
+    public static AnimationClip ShadeClipHook(Animator an) { return ShadeClip(an); }
+    public static void ShadeFx(string n, Vector3 p) { Fx(n, p); }
+}
+
+public class ThirteenShade : MonoBehaviour
+{
+    public UnitMenuController umc; public bool loaded, busy; public DramatisPersonae.ShadeCall call;
+    UnitController foe; float t0 = -1f, delay; AnimationClip clip; Animator an; bool shown, gone, readySent;
+    const float APPEAR = 0.3f, LINGER = 0.15f, FADE = 1.2f;
+
+    public void Strike(UnitController caster, UnitController target, float wait)
+    {
+        busy = true; foe = target; delay = wait; t0 = -1f; shown = gone = false;
+        if (loaded) Begin();
+    }
+
+    void Begin()
+    {
+        t0 = Time.time + delay;
+        an = GetComponent<Animator>();
+        clip = DramatisPersonae.ShadeClipHook(an);
+        if (clip == null) DramatisPersonae.ShadeLog("Dreaded Thirteenth: no halberd strike found on the shade, it stands its ground instead");
+    }
+
+    void Update()
+    {
+        try
+        {
+            if (!loaded) return;
+            if (!busy) { if (!readySent) { readySent = true; DramatisPersonae.ShadeReadyHook(this); } return; }
+            if (t0 < 0f) Begin();
+            float t = Time.time - t0;
+            if (t < 0f) return;
+            if (!shown)
+            {
+                shown = true;
+                if (foe == null) { Retire(); return; }
+                Vector3 fp = foe.transform.position;
+                Vector3 dir = Quaternion.Euler(0f, UnityEngine.Random.Range(-70f, 70f), 0f) * -foe.transform.forward; dir.y = 0f;
+                if (dir.sqrMagnitude < 0.01f) dir = Vector3.back;
+                dir.Normalize();
+                transform.position = fp + dir * 1.05f;
+                transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
+                DramatisPersonae.GhostlyHook(gameObject);   // v337: made ghostly when it shows (its parts are not loaded yet when it is made)
+                if (umc != null && umc.dissolver != null) { umc.dissolver.Hide(true, true); umc.dissolver.Hide(false, false); }
+                DramatisPersonae.ShadeFx("fx_spell_enshrouding_mist_charge_01", transform.position + Vector3.up * 0.5f);
+                if (clip != null && an != null) an.enabled = false;
+            }
+            float len = clip != null ? clip.length : 1f;
+            float k = !gone ? Mathf.Clamp01(t / APPEAR) : 1f - Mathf.Clamp01((t - (APPEAR + len + LINGER)) / FADE);
+            // v337b: no alpha fade (the game's shaders read low alpha as unseen): the dissolver fades it
+            if (clip != null && t >= APPEAR && t <= APPEAR + len) clip.SampleAnimation(gameObject, Mathf.Min(t - APPEAR, len));
+            if (!gone && t >= APPEAR + len + LINGER)
+            {
+                gone = true;
+                if (umc != null && umc.dissolver != null) umc.dissolver.Hide(true, false);
+                DramatisPersonae.ShadeFx("fx_spell_enshrouding_mist_charge_01", transform.position + Vector3.up * 0.5f);
+            }
+            if (gone && t >= APPEAR + len + LINGER + FADE) Retire();
+        }
+        catch (Exception e) { DramatisPersonae.ShadeError(e); Retire(); }
+    }
+
+    // v332: the ghost fades in out of the mist and back into it
+    List<Material> mats; float lastK = -1f;
+    void GhostAlpha(float k)
+    {
+        if (Mathf.Abs(k - lastK) < 0.01f) return; lastK = k;
+        if (mats == null) { mats = new List<Material>(); foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) foreach (Material m in r.materials) if (m != null && m.HasProperty("_Color")) mats.Add(m); }
+        foreach (Material m in mats) { if (m == null) continue; Color c = m.GetColor("_Color"); c.a = 0.38f * k; m.SetColor("_Color", c); }
+    }
+
+    void Retire() { busy = false; Destroy(gameObject); }
+}

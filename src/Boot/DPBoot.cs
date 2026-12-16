@@ -13,7 +13,7 @@ namespace Doorstop
     public static class Entrypoint
     {
         static string logPath;
-        static void Log(string s) { try { File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine); } catch { } }
+        static void Log(string s) { if (string.IsNullOrEmpty(s) || s.Trim().Length == 0) return; try { if (File.Exists(logPath) && new FileInfo(logPath).Length > 200000) return; File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine); } catch { } }
 
         public static void Start()
         {

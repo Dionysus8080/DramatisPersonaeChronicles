@@ -35,7 +35,16 @@ public static partial class DramatisPersonae
             foreach (string f in own)
             {
                 sb.AppendLine(); sb.AppendLine("=== " + f + " ===");
-                sb.AppendLine(ReadShared(DPRoot + f) ?? "(none)");
+                string txt = ReadShared(DPRoot + f);
+                if (txt != null && f == "boot_log.txt")
+                {   // v329: only its real lines, the last 60
+                    var keep = new List<string>();
+                    foreach (string l in txt.Replace("\r", "").Split('\n')) { string t = l.Length > 21 ? l.Substring(21) : ""; if (t.Trim().Length > 0) keep.Add(l); }
+                    int blank = txt.Split('\n').Length - 1 - keep.Count;
+                    if (keep.Count > 60) keep.RemoveRange(0, keep.Count - 60);
+                    txt = string.Join("\r\n", keep.ToArray()) + (blank > 0 ? "\r\n(" + blank + " empty line(s) left out)" : "");
+                }
+                sb.AppendLine(txt ?? "(none)");
             }
 
             string log = ReadShared(Application.dataPath + "/output_log.txt");

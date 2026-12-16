@@ -727,7 +727,7 @@ public static partial class DramatisPersonae
                             string stem = stems[Math.Min(k, stems.Length - 1)];
                             mats[k] = stem == "=" ? own : KraStemMat(own, stem);
                         }
-                        s.sharedMaterials = mats;
+                        NoCull(mats); s.sharedMaterials = mats;
                     }
                     s.enabled = true;
                     parts++; if (!seen.Contains(pb)) seen.Add(pb);
@@ -848,7 +848,7 @@ public static partial class DramatisPersonae
         if (nm != null && c.HasProperty("_BumpMap")) c.SetTexture("_BumpMap", nm);
         if (sp != null && c.HasProperty("_SpecTex")) c.SetTexture("_SpecTex", sp);
         if (c.HasProperty("_Color")) c.SetColor("_Color", Color.white);
-        Shader em = Shader.Find("Mordheim/Bumped Diffuse Specular Emissive No Cull Transparent IBL");
+        Shader em = PersonaEmissive(true);
         if (em != null) c.shader = em;
         if (c.HasProperty("_Illum")) c.SetTexture("_Illum", g != null ? g : Black());
         if (c.HasProperty("_GlowColor")) c.SetColor("_GlowColor", new Color(0.45f, 1f, 0.2f, 1f));

@@ -1,12 +1,7 @@
 DRAMATIS PERSONAE CHRONICLES - VOL. 1: THE SKAVEN
 =================================================
-Five legends of the Under-Empire come to Mordheim: City of the Damned.
-
-  Deathmaster Snikch      the Nightlord's assassin, who kills from shadows no one else can see into
-  Grey Seer Thanquol      favoured of the Horned Rat (in his own opinion), master of warp lightning
-  Boneripper              his rat ogre bodyguard, rebuilt by Clans Moulder and Skryre
-  Lord Skrolk             Plague Lord of Clan Pestilens, bearer of the Liber Bubonicus
-  Kratch Gloomsight       a Warlock Engineer's finest jezzail marksman, and his pavise slave
+Legends of the Under-Empire come to Mordheim: City of the Damned. Who they are, the Skaven only whisper;
+you will meet them in the City.
 
 Each has his own class, skills, spells, gold items, look and legend. A Skaven warband of rank 5 or more
 can hire them. They grow in power at levels 4, 7 and 10, and they keep a chronicle of their scars and
@@ -34,22 +29,54 @@ INSTALL
   Uninstall removes that folder and the two files, and the game is exactly as it was. (With another
   volume still installed, only this volume's folder goes.)
   The mod cannot share the game with another Doorstop-based loader (BepInEx); the installer says so.
-  Windows may warn that the installer is from an unknown publisher (it is not signed): choose
-  "More info" and "Run anyway". If your game is under Program Files, it offers to restart as administrator.
+  Windows may warn that the installer is from an unknown publisher: see IS IT SAFE? below.
+  If your game is under Program Files, it offers to restart as administrator.
+
+IS IT SAFE? (WINDOWS WARNINGS)
+  Windows SmartScreen or Defender may say "Windows protected your PC" or "unknown publisher" when you
+  start the installer. That is a warning, not a virus found. It appears because:
+  - The installer is not code-signed. A signing certificate costs a yearly fee few free mods pay, and
+    Windows warns about every new unsigned program until enough people have run it.
+  - Mod loaders look unusual to antivirus programs. Unity Doorstop works by having the game load a small
+    file named winhttp.dll from its own folder. BepInEx and many other Unity mods load the same way.
+  To start it anyway: "More info", then "Run anyway".
+  Check it for yourself:
+  - CHECKSUMS.txt in this download lists the SHA-256 of every program file in it. In PowerShell:
+    Get-FileHash "Install Dramatis Personae - Vol. 1 The Skaven.exe"
+    The mod page lists the SHA-256 of the download itself.
+  - The two winhttp.dll files are Unity Doorstop 4.6.0, unchanged, byte for byte the files of its
+    official release (github.com/NeighTools/UnityDoorstop). Their checksums match that release's.
+  - Scan the download with VirusTotal (virustotal.com) or the antivirus you trust. The mod page has a link to
+    the VirusTotal report of this release.
+  - The source code is open (MIT licence): anyone can read it and build the mod themselves.
+  - The installer does not go online, does not install anything outside the game folder, and runs no
+    services. Its uninstall leaves the game as it was.
 
 MODES (separately for your Personae and for the AI's)
   Power Fantasy   the legends as the legends are: full power, raised limits, they never die.
   Lite            half power (second tier at level 7, no further), common hero limits, mortal.
   Off             yours: no Personae on your hire list. AI: enemy warbands never field them.
-  AI Personae are rare: about 1 in 7 Skaven warbands of rank 5 and up brings one. Where one comes,
-  each of the others may follow (60% each, one after another), so about 1 warband in 35 brings the
-  whole terrible gang. Old allies keep together: where Thanquol goes, Boneripper follows 3 times in 4
-  (and the other way round). They never take a place from the warband's own warriors: they come on
-  top, at the rank of its best hero. Never one you already own.
+  AI Personae are rare, and only seasoned Skaven warbands ever bring one. Where one comes, others
+  may follow, and old allies like to keep together. They never take a place from the warband's own
+  warriors: they come on top, at the rank of its best hero. Never one you already own.
 
-OPPOSITION (installer option, off by default)
-  Matched   when your warband outgrows what the City can send against it, your foes hire more blades,
-            mostly henchmen, up to 16 in all. The combat log tells you at the first turn.
+CHRONICLES CORE (any warband, with or without Personae)
+  The Core is the engine under every volume of the Chronicles. It keeps the City's battles running when
+  warbands grow past what the game was built for, and its options are written for any warband.
+  With Personae in play (yours or the AI's) it is required and always installed. With both set to Off
+  it is optional, but recommended: everything below improves the base game too.
+  Matched opposition (off by default)   when your warband outgrows what the City can send against it,
+            your foes hire more blades, mostly henchmen, up to 16 in all. The combat log tells you at
+            the first turn.
+  Chronicle of deeds (on by default)   every warrior's History tab remembers what the game's own
+            History leaves out: the enemy leader they cut down, the brute or monster they felled, the
+            veteran far above them they bested, a red day of three or more foes, the day they were left
+            for dead and walked back whole, and the first foe they put down with an old wound still on them.
+            Meetings with the Dramatis Personae are told there too.
+  Melee variety (on by default)   every warrior swings with the strikes of the weapon styles closest
+            to their own, not just the game's two per style.
+  Always on with the Core: room for every unit at deployment (no mission stuck while loading), a stalled AI turn is
+            freed, and a stuck Overwatch/Ambush mark is cleared.
   The installer has an opinion about some combinations. Listen to it.
 
 UPGRADING FROM AN OLDER VERSION

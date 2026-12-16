@@ -30,6 +30,7 @@ public static partial class DramatisPersonae
     static UnitController cpUnit; static bool cpSkrolk; static float cpT0, cpRelT, cpEndT; static int cpLogs;
     static GameObject cpBook; static MeshFilter cpBookMf; static int cpFrame = -1; static Mesh[] cpBookMeshes;
     static SkinnedMeshRenderer cpBack; static Mesh cpBackFull; static readonly Dictionary<Mesh, Mesh> cpNoBook = new Dictionary<Mesh, Mesh>();
+    static readonly List<SkinnedMeshRenderer> cpHidden = new List<SkinnedMeshRenderer>();
     static Light cpLight; static bool cpSwapped, cpPuff, cpSlam, cpOpenFx;
     static AudioClip cpSniffClip, cpPageClip;
 
@@ -98,6 +99,9 @@ public static partial class DramatisPersonae
         if (CpRigFor(owner) == null) { cpOff.Add(CpKey(owner.unit)); Log("cast pose: bones not found, off"); return; }
         if (cpUnit != null) CastRestore();
         cpUnit = owner; cpSkrolk = IsSkrolk(owner.unit); cpT0 = Time.time; cpRelT = -1f; cpEndT = -1f;
+        cpGo = false; cpStartClip = owner.animator != null ? TopClip(owner.animator) : "";   // v337: the clock starts when he really casts
+        if (cpStartClip.Length > 0 && !cpStartClip.ToLower().Contains("idle")) cpGo = true;   // already in his casting clip: start now
+        Log("cast pose: chosen during clip " + cpStartClip + (cpGo ? ", starts now" : ", waits for the cast"));
         cpSwapped = false; cpPuff = false; cpSlam = false; cpOpenFx = false; cpFrame = -1;
         Log("cast pose: " + (cpSkrolk ? "Skrolk reaches for the Liber" : "Thanquol takes his snuff") + " (spell " + B((int)action.skillData.Id) + ")");
         if (cpSkrolk) CLog(CN(owner) + " unbuckles the Liber Bubonicus from his back and reads the rot aloud.", owner);
@@ -107,7 +111,7 @@ public static partial class DramatisPersonae
     // ---- from SpellCurse.Enter: the spell is released
     static void CastPoseLands(UnitController uc)
     {
-        if (uc != null && uc == cpUnit && cpRelT < 0f) cpRelT = Time.time - cpT0;
+        if (uc != null && uc == cpUnit && cpGo && cpRelT < 0f) cpRelT = Time.time - cpT0;
     }
 
     static Vector3 CpTarget(UnitController uc)
@@ -119,17 +123,67 @@ public static partial class DramatisPersonae
     static float CpSm(float u) { u = Mathf.Clamp01(u); return u * u * (3f - 2f * u); }
 
     // ---- after the animator, every frame
+    // v332: the pose is laid on top of the animator's pose. On a frame where the animator did not write the bones again
+    // (or the hook ran twice), the last frame's pose was posed once more and then snapped back: the jitter.
+    // So each frame starts from the animator's own pose, never from our own.
+    static readonly Dictionary<Transform, Quaternion> cpAnim = new Dictionary<Transform, Quaternion>(), cpWrote = new Dictionary<Transform, Quaternion>();
+    static bool cpGo; static string cpStartClip = "";
+    static int cpLastFrame = -1, cpStale; static bool cpStaleLogged;
+    static IEnumerable<Transform> CpBones(CpRig g)
+    {
+        for (int i = 0; i < 6; i++) { yield return g.r[i]; yield return g.l[i]; }
+        yield return g.neck; yield return g.head; yield return g.sp3; yield return g.mouth; yield return g.wr;
+    }
+    static void CpFromAnimator(CpRig g)
+    {
+        foreach (Transform b in CpBones(g))
+        {
+            if (b == null) continue;
+            Quaternion w, a;
+            if (cpWrote.TryGetValue(b, out w) && cpAnim.TryGetValue(b, out a) && Quaternion.Angle(b.localRotation, w) < 0.01f)
+            { b.localRotation = a; cpStale++; }      // the animator left our pose there: start from its pose again
+            else cpAnim[b] = b.localRotation;        // a fresh animator pose
+        }
+    }
+    static void CpRemember(CpRig g)
+    {
+        foreach (Transform b in CpBones(g)) if (b != null) cpWrote[b] = b.localRotation;
+    }
+    // v334b: his upper body is held in the pose he had when the cast began (his stance), weighted in and out with the
+    // read: only our own motion shows, never the game's casting gesture underneath (it made his head wobble)
+    static readonly List<Transform> cpHoldB = new List<Transform>(); static readonly List<Quaternion> cpHoldQ = new List<Quaternion>();
+    static void CpHold(UnitController uc, CpRig g, float w)
+    {
+        if (cpHoldB.Count == 0)
+        {
+            foreach (Transform b in CpBones(g)) if (b != null) cpHoldB.Add(b);
+            foreach (string n in new[] { "rig_pelvis", "rig_spine1", "rig_spine2" }) { Transform b = FindDeep(uc.animator.transform, n); if (b != null) cpHoldB.Add(b); }
+            for (int i = 0; i < cpHoldB.Count; i++) cpHoldQ.Add(cpHoldB[i].localRotation);
+            Log("cast pose: " + (cpSkrolk ? "Skrolk" : "Thanquol") + "'s upper body held in his stance (" + cpHoldB.Count + " bones)"); TestSeen("cast_hold");
+        }
+        for (int i = 0; i < cpHoldB.Count; i++) if (cpHoldB[i] != null) cpHoldB[i].localRotation = Quaternion.Slerp(cpHoldB[i].localRotation, cpHoldQ[i], w);
+    }
     static bool CastPoseLateUpdate(UnitController uc)
     {
         if (cpUnit == null || uc != cpUnit) return false;
+        if (Time.frameCount == cpLastFrame) return true;   // once a frame only
+        cpLastFrame = Time.frameCount;
         CpRig g = CpRigFor(uc);
+        if (!cpGo)
+        {   // v337: chosen is not cast: wait (while the player aims) until his casting clip begins
+            string c = uc.animator != null ? TopClip(uc.animator) : "";
+            if (c != cpStartClip && !c.ToLower().Contains("idle") && c.Length > 0) { cpGo = true; cpT0 = Time.time; cpRelT = -1f; Log("cast pose: starts with his clip " + c); }
+            else if (Time.time - cpT0 > 30f || (uc.unit != null && uc.unit.Status == UnitStateId.OUT_OF_ACTION)) { CastRestore(); return false; }
+            else return false;
+        }
+        if (g != null) CpFromAnimator(g);
         float t = Time.time - cpT0;
         if (g == null || uc.unit == null || uc.unit.Status == UnitStateId.OUT_OF_ACTION || t > 9f) { CastRestore(); return false; }
         // when it ends: after the release, once the game's cast clip is over; without a release, once he is idle again
         if (cpEndT < 0f)
         {
             bool idle = uc.animator != null && TopClip(uc.animator).ToLower().Contains("idle");
-            if ((cpRelT >= 0f && t > cpRelT + 0.9f && idle) || (cpRelT < 0f && t > 2.0f && idle) || t > 7f) cpEndT = t;
+            if ((cpRelT >= 0f && t > cpRelT + 0.9f && idle) || (cpRelT >= 0f && t > cpRelT + 1.6f) || (cpRelT < 0f && t > 2.0f && idle) || t > 4f) cpEndT = t;   // v337: never held up for long
         }
         float w = CpSm(t / 0.15f);
         float done = 0f;
@@ -143,7 +197,10 @@ public static partial class DramatisPersonae
         Vector3 fwd = uc.transform.forward; fwd.y = 0f; fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
         Vector3 right = Vector3.Cross(Vector3.up, fwd), up = Vector3.up;
         Vector3 tgt = CpTarget(uc);
+        CpHold(uc, g, w);   // v334b/v336: the game's own cast clip never plays through ours (both casters)
         if (cpSkrolk) SkrolkReads(uc, g, t, w, fwd, right, up, tgt); else ThanquolSnuff(uc, g, t, w, fwd, right, up, tgt);
+        CpRemember(g);
+        if (cpStale > 0 && t > 1f && !cpStaleLogged) { cpStaleLogged = true; Log("cast pose: " + cpStale + " frame bone(s) re-based on the animator pose (no jitter)"); TestSeen("cast_rebase"); }
         return true;
     }
 
@@ -169,6 +226,7 @@ public static partial class DramatisPersonae
         Vector3 readPt = g.neck.position + fwd * 0.30f - up * 0.22f - right * 0.04f;          // under his snout, where his eyes fall
         Vector3 eye = g.head.position + fwd * 0.05f;
         float reach = CpSm(t / 0.30f), bring = CpSm((t - 0.32f) / 0.40f), read = CpSm((t - 0.60f) / 0.30f);
+        if (cpRelT < 0f && t > 1.35f) cpRelT = t;   // v337: his release was never heard of for every spell: after the read he thrusts the book anyway
         float rel = cpRelT >= 0f ? t - cpRelT : -1f;
         float thrust = rel >= 0f ? CpSm(rel / 0.14f) * (1f - CpSm((rel - 0.55f) / 0.35f)) : 0f;
         float shut = cpEndT >= 0f ? CpSm((t - cpEndT) / 0.25f) : 0f, stow = cpEndT >= 0f ? CpSm((t - cpEndT - 0.2f) / 0.30f) : 0f;
@@ -176,6 +234,7 @@ public static partial class DramatisPersonae
         // the book changes hands: off his back into the paw, and back at the end (one book, never two)
         if (!cpSwapped && t >= 0.30f && cpEndT < 0f) { if (SkrolkBookOut(uc, palm)) cpSwapped = true; }
         if (cpSwapped && cpEndT >= 0f && t >= cpEndT + 0.48f) { SkrolkBookBack(); cpSwapped = false; }
+        if (cpSwapped) foreach (var hr in cpHidden) if (hr != null && hr.enabled) hr.enabled = false;   // v334: kept away all through the read
         if (cpSwapped && cpBack != null && cpBackFull != null) { Mesh nb = NoBookMesh(cpBackFull); if (nb != null && cpBack.sharedMesh != nb) cpBack.sharedMesh = nb; }
 
         // opening: shut as it comes off his back, falling open on the way to his snout; shut again before it goes back
@@ -193,7 +252,7 @@ public static partial class DramatisPersonae
         }
 
         // where the paw goes
-        Vector3 hold = readPt + (tgt - readPt).normalized * 0.16f * thrust + up * 0.06f * thrust;
+        Vector3 hold = readPt + (tgt - readPt).normalized * 0.34f * thrust + up * 0.10f * thrust;   // v337: a real thrust, arm out at the mark
         Vector3 p = Vector3.Lerp(palm.position, backPt, reach);
         p = Vector3.Lerp(p, hold, bring);
         p = Vector3.Lerp(p, backPt, stow);
@@ -212,7 +271,7 @@ public static partial class DramatisPersonae
         palm.rotation = Quaternion.Slerp(palm.rotation, want, rotW);
 
         // hunched over the pages, the head following the lines; on the release, up at the mark
-        float scan = Mathf.Sin((t - 0.6f) * 2.4f) * 9f, look = read * (1f - thrust) * (1f - shut);
+        float scan = Mathf.Sin((t - 0.6f) * 1.6f) * 5f, look = read * (1f - thrust) * (1f - shut);
         float pitch = 26f * look + 4f * reach * (1f - bring) - 10f * thrust;
         float yaw = scan * look - 25f * reach * (1f - bring) + CpYawTo(g.head, fwd, tgt, 35f) * thrust;
         CpTurn(g.sp3, right, 7f * look * w);
@@ -239,9 +298,11 @@ public static partial class DramatisPersonae
     }
     static bool SkrolkBookOut(UnitController uc, Transform palm)
     {
-        cpBack = null; cpBackFull = null;
+        cpBack = null; cpBackFull = null; cpHidden.Clear();
+        var backs = new List<SkinnedMeshRenderer>();
         foreach (SkinnedMeshRenderer r in uc.GetComponentsInChildren<SkinnedMeshRenderer>(false))
-            if (r != null && r.enabled && r.sharedMesh != null && PartBase(r.name).Contains("gear_back") && r.sharedMesh.name.StartsWith("skrolk_")) { cpBack = r; cpBackFull = r.sharedMesh; break; }
+            if (r != null && r.enabled && r.sharedMesh != null && PartBase(r.name).Contains("gear_back")) backs.Add(r);
+        foreach (var r in backs) if (r.sharedMesh.name.StartsWith("skrolk_")) { cpBack = r; cpBackFull = r.sharedMesh; break; }
         Material mat = BookMat();
         if (mat == null) { Log("cast pose: no Liber material found, Skrolk reads without the book in hand"); return false; }
         Mesh[] ms = BookMeshes();
@@ -251,8 +312,18 @@ public static partial class DramatisPersonae
         cpBookMf = cpBook.AddComponent<MeshFilter>(); cpBookMf.sharedMesh = ms[0]; cpFrame = 0;
         MeshRenderer mr = cpBook.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-        if (cpBack != null) { Mesh nb = NoBookMesh(cpBackFull); if (nb != null) cpBack.sharedMesh = nb; }
-        Log("cast pose: the Liber comes off his back into his paw" + (cpBack == null ? " (no back book found)" : ""));
+        // v334: cutting the book out of his back part did not show in game (the book stayed on his back): the whole back
+        // part is put away for the read instead, and comes back when he stows the book
+        Mesh nob = cpBack != null ? NoBookMesh(cpBackFull) : null;   // v334b: the book's own submesh emptied (by its material)
+        if (nob != null) cpBack.sharedMesh = nob;
+        else
+        {   // v332: the book must never stay on his back while it is in his paw: hide what he carries there for the read
+            cpBack = null; cpBackFull = null;
+            foreach (var r in backs) { r.enabled = false; cpHidden.Add(r); }
+        }
+        string seen = ""; foreach (var r in backs) seen += (seen.Length > 0 ? ", " : "") + r.name + "/" + r.sharedMesh.name + " (" + r.sharedMesh.vertexCount + "v)";
+        Log("cast pose: the Liber comes off his back into his paw" + (nob != null ? " (book cut from " + cpBackFull.name + ")" : cpHidden.Count > 0 ? " (back gear hidden for the read: " + seen + ")" : " (nothing on his back found)"));
+        if (nob != null || cpHidden.Count > 0) TestSeen("liber_off_back");
         return true;
     }
     static void SkrolkBookFrame(int f)
@@ -266,25 +337,21 @@ public static partial class DramatisPersonae
         if (cpBook != null) UnityEngine.Object.Destroy(cpBook);
         cpBook = null; cpBookMf = null; cpFrame = -1;
         if (cpBack != null && cpBackFull != null) cpBack.sharedMesh = cpBackFull;
+        foreach (var r in cpHidden) if (r != null) r.enabled = true;
+        cpHidden.Clear();
     }
     // the back part without the book: only the straps stay on him while the book is in his paw
     static Mesh NoBookMesh(Mesh full)
-    {
-        if (full == null) return null;
+    {   // v334b: the back part's submeshes wear "skrolk_book!" (the book) and "robe_loin": the book's submesh is emptied
+        if (full == null || cpBack == null) return null;
         Mesh nb;
         if (cpNoBook.TryGetValue(full, out nb) && nb != null) return nb;
-        int half = full.vertexCount / 2;
-        if (half <= CP_BACK_BOOK_VERTS) return null;
+        Material bm = BookMat(); Material[] ms = cpBack.sharedMaterials;
+        int book = -1;
+        for (int k = 0; k < ms.Length && k < full.subMeshCount; k++) if (ms[k] != null && (ms[k] == bm || ms[k].name.Contains("skrolk_book"))) { book = k; break; }
+        if (book < 0) { Log("cast pose: no book submesh on " + full.name + " (" + ms.Length + " material(s))"); return null; }
         nb = UnityEngine.Object.Instantiate(full); nb.name = full.name + "_nobook";
-        for (int k = 0; k < full.subMeshCount; k++)
-        {
-            int[] tri = full.GetTriangles(k); var keep = new List<int>(tri.Length);
-            for (int i = 0; i + 2 < tri.Length; i += 3)
-                if (tri[i] % half >= CP_BACK_BOOK_VERTS && tri[i + 1] % half >= CP_BACK_BOOK_VERTS && tri[i + 2] % half >= CP_BACK_BOOK_VERTS)
-                { keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]); }
-            if (keep.Count == 0) { keep.Add(0); keep.Add(0); keep.Add(0); }   // an empty submesh crashes the render thread
-            nb.SetTriangles(keep.ToArray(), k);
-        }
+        nb.SetTriangles(new int[] { 0, 0, 0 }, book);   // an empty submesh crashes the render thread
         cpNoBook[full] = nb; return nb;
     }
 
@@ -294,6 +361,7 @@ public static partial class DramatisPersonae
         Transform la = g.l[1], lf = g.l[3], lp = g.l[5], ra = g.r[1], rf = g.r[3], rp = g.r[5];
         Vector3 snout = (g.mouth != null ? g.mouth.position : g.head.position + fwd * 0.08f) + fwd * 0.05f - up * 0.02f;
         float toSnout = CpSm(t / 0.32f), snort = Mathf.Clamp01((t - 0.32f) / 0.30f), power = CpSm((t - 0.62f) / 0.35f);
+        if (cpRelT < 0f && t > 1.05f) cpRelT = t;   // v337: the slam comes after the raise even when the game does not report the release
         float rel = cpRelT >= 0f ? t - cpRelT : -1f;
         float slam = rel >= 0f ? CpSm(rel / 0.12f) : 0f, settle = rel >= 0f ? CpSm((rel - 0.45f) / 0.5f) : 0f;
         float jerk = Mathf.Sin(Mathf.PI * Mathf.Clamp01(snort * 1.6f)) * (snort < 1f ? 1f : 0f);
@@ -319,13 +387,20 @@ public static partial class DramatisPersonae
             lp.rotation = Quaternion.Slerp(lp.rotation, Quaternion.FromToRotation(lp.position - lf.position, d) * lp.rotation, power * (1f - settle) * w * 0.6f);
         }
 
-        // right paw: the staff raised high, then slammed forward and down
+        // right paw: the staff raised high, then slammed forward and down (v337: the staff itself is aimed, not only the paw)
         Vector3 high = g.head.position + up * 0.30f + right * 0.20f + fwd * 0.04f + nz;
         Vector3 down = ra.position + fwd * 0.48f - up * 0.10f + right * 0.06f;
         Vector3 rpT = Vector3.Lerp(rp.position, high, power);
         rpT = Vector3.Lerp(rpT, down, slam);
         float rw = w * (1f - settle);
         TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.30f - up * 0.10f - fwd * 0.10f, rw);
+        Vector3 ax = CpStaffAxis(uc);
+        if (ax != Vector3.zero)
+        {
+            Vector3 want = Vector3.Slerp((up * 0.95f + fwd * 0.15f).normalized, (fwd * 0.75f - up * 0.65f).normalized, slam);
+            float sw = rw * Mathf.Max(power, slam);
+            rp.rotation = Quaternion.Slerp(rp.rotation, Quaternion.FromToRotation(ax, want) * rp.rotation, sw);
+        }
         if (!cpSlam && slam > 0.85f)
         {
             cpSlam = true;
@@ -345,6 +420,27 @@ public static partial class DramatisPersonae
         CpLight(g.head.position + fwd * 0.12f + up * 0.04f, new Color(0.45f, 1f, 0.2f), glow * w * (1.3f + 0.5f * Mathf.Sin(t * 13f) + 2.5f * slam * (1f - settle)), 1.4f);
     }
 
+    // v337: the staff's own length in the world (mesh +y runs from the foot to the sigil)
+    static Renderer cpStaffR; static UnitController cpStaffFor;
+    static Vector3 CpStaffAxis(UnitController uc)
+    {
+        if (cpStaffFor != uc || cpStaffR == null)
+        {
+            cpStaffFor = uc; cpStaffR = null;
+            foreach (Renderer r in uc.GetComponentsInChildren<Renderer>(false))
+            {
+                Mesh m = r is SkinnedMeshRenderer ? ((SkinnedMeshRenderer)r).sharedMesh : r.GetComponent<MeshFilter>() != null ? r.GetComponent<MeshFilter>().sharedMesh : null;
+                if (m != null && m.name.StartsWith("ska_staff_01") && !m.name.Contains("cloth")) { cpStaffR = r; break; }
+            }
+            Log("cast pose: Thanquol's staff " + (cpStaffR != null ? "found (" + cpStaffR.name + ")" : "not found, the paw moves alone"));
+        }
+        if (cpStaffR == null) return Vector3.zero;
+        SkinnedMeshRenderer sk = cpStaffR as SkinnedMeshRenderer;
+        if (sk != null && sk.bones != null && sk.bones.Length > 0 && sk.bones[0] != null && sk.sharedMesh.bindposes.Length > 0)
+            return (sk.bones[0].localToWorldMatrix * sk.sharedMesh.bindposes[0].inverse).MultiplyVector(Vector3.up).normalized;
+        return cpStaffR.transform.up;
+    }
+
     static void CpLight(Vector3 at, Color c, float intensity, float range)
     {
         if (intensity <= 0.01f) { if (cpLight != null) cpLight.enabled = false; return; }
@@ -352,11 +448,39 @@ public static partial class DramatisPersonae
         cpLight.enabled = true; cpLight.transform.position = at; cpLight.color = c; cpLight.intensity = intensity; cpLight.range = range;
     }
 
+    // v340: the game's casting clip sheathes the weapon (EventSheathe) and casts unarmed; Thanquol (v341: and Skrolk) keeps his weapon in his paw
+    // through our pose: the sheathe is skipped, and so is the matching unsheathe that follows
+    static readonly HashSet<int> cpKeptStaff = new HashSet<int>();
+    public static bool CastKeepsStaff(UnitController uc)
+    {
+        try
+        {
+            if (uc == null) return false;
+            int id = uc.GetInstanceID();
+            if (cpKeptStaff.Contains(id))
+            {
+                cpKeptStaff.Remove(id);
+                if (!uc.Sheated) { Log("cast pose: the game's unsheathe skipped too, the staff never left his paw"); return true; }
+                return false;
+            }
+            if (uc == cpUnit && !uc.Sheated)
+            {
+                cpKeptStaff.Add(id);
+                Log("cast pose: the game's sheathe skipped, " + (cpSkrolk ? "Skrolk keeps his rod" : "Thanquol keeps the staff") + " in his paw"); TestSeen("cast_keep_staff");
+                return true;
+            }
+        }
+        catch (Exception e) { Log("cast keep staff: " + e.Message); }
+        return false;
+    }
     static void CastRestore()
     {
         try { SkrolkBookBack(); } catch { }
         try { if (cpLight != null) UnityEngine.Object.Destroy(cpLight.gameObject); } catch { }
         cpLight = null; cpBack = null; cpBackFull = null; cpSwapped = false; cpUnit = null;
+        try { foreach (var kv in cpAnim) if (kv.Key != null) kv.Key.localRotation = kv.Value; } catch { }   // v332: hand the bones back as the animator left them
+        cpAnim.Clear(); cpWrote.Clear(); cpStale = 0; cpStaleLogged = false;
+        cpHoldB.Clear(); cpHoldQ.Clear();
     }
 
     // ---- sounds

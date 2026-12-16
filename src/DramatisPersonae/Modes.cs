@@ -18,7 +18,7 @@ public static partial class DramatisPersonae
 {
     public const string MOD_TITLE = "Dramatis Personae Chronicles";
     public const string MOD_VOLUME = "Vol. 1: The Skaven";
-    public const string MOD_VERSION = "296";
+    public const string MOD_VERSION = "342";
 
     // v246: each volume keeps its own modes in its own folder (DramatisPersonae/<volume>/lite.txt, player_off.txt,
     // ai_full.txt, ai_lite.txt), written by its own installer, so volumes are set apart and each can read the others'.
@@ -34,6 +34,21 @@ public static partial class DramatisPersonae
         string k = vol + "/" + file; bool b;
         if (volFile.TryGetValue(k, out b)) return b;
         try { b = System.IO.File.Exists(DPRoot + vol + "/" + file) || System.IO.File.Exists(PersonaDir + file); } catch { b = false; }
+        volFile[k] = b; return b;
+    }
+    // v308: the Core. Features that need no Persona and no volume (matched opposition, the chronicle of deeds for every
+    // warrior, melee variety for every warrior, and the fixes: room at deployment, the AI watchdog, the interrupt guard)
+    // keep their switches in DramatisPersonae/Core/, written by whichever installer sets them, so they work with every
+    // Persona switched off and can later ship as their own download.
+    public static string CoreDir { get { return DPRoot + "Core/"; } }
+    // v309: the player turned the whole Core off (only offered with no Personae in play): no options, no fixes
+    static bool CoreOff() { string k = "Core/core_off.txt"; bool b; if (!volFile.TryGetValue(k, out b)) { try { b = System.IO.File.Exists(CoreDir + "core_off.txt"); } catch { b = false; } volFile[k] = b; } return b; }
+    static bool CoreOn(string file)
+    {
+        if (CoreOff()) return false;
+        string k = "Core/" + file; bool b;
+        if (volFile.TryGetValue(k, out b)) return b;
+        try { b = System.IO.File.Exists(CoreDir + file); } catch { b = false; }
         volFile[k] = b; return b;
     }
     static bool PlayerLite(string vol) { return VolMode(vol, "lite.txt"); }

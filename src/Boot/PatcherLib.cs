@@ -186,6 +186,12 @@ public static class PersonaePatcher
         //     skin, model) reload the body parts through this callback, not FinishLoadingBodyParts
         AtStart(M(T("UnitMenuController"), "OnBodyPartCustomization", 0), il => new[] { il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Call, H("OnBodyPartsDone")) });
 
+        // v340. UnitController.EventSheathe start: if (CastKeepsStaff(this)) return;   (Thanquol keeps his staff in his paw while casting)
+        AtStart(M(unitController, "EventSheathe", 0), il => {
+            var es = unitController.Methods.First(m => m.Name == "EventSheathe" && m.Parameters.Count == 0);
+            var cont = es.Body.Instructions[0];
+            return new[] { il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Call, H("CastKeepsStaff")),
+                il.Create(OpCodes.Brfalse, cont), il.Create(OpCodes.Ret) }; });
         // 20. UnitController.ComputeWound start: if (StabComputeWound(this)) return;   (Shadow Stab: feints, then the assassination)
         AtStart(M(unitController, "ComputeWound", 0), il => {
             var cw = unitController.Methods.First(m => m.Name == "ComputeWound" && m.Parameters.Count == 0);
@@ -265,6 +271,9 @@ public static class PersonaePatcher
         //   Chest.GetItems(Unit, UnitSlotId) end -> PersonaFilterChest(result, unit)
         {
             var ci = M(T("Progressor"), "CalculateInjuries", 3);
+            // v301: Progressor.CalculateInjuries end -> VetCommit(alive, date, unit, endUnit): warriors who met a Persona
+            // (added before the Persona early return below, so that return is left alone, the same in build and boot)
+            BeforeRets(ci, il => new[] { il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Ldarg_2), il.Create(OpCodes.Ldarg_3), il.Create(OpCodes.Call, H("VetCommit")) });
             var f1 = ci.Body.Instructions[0];
             AtStart(ci, il => new[] { il.Create(OpCodes.Ldarg_2), il.Create(OpCodes.Ldarg_3), il.Create(OpCodes.Call, H("PersonaInjuries")), il.Create(OpCodes.Brfalse, f1),
                 il.Create(OpCodes.Ldc_I4_1), il.Create(OpCodes.Ret) });
@@ -655,6 +664,19 @@ public static class PersonaePatcher
             foreach (var x in ins) il.InsertBefore(first, x);
             gp.Body.OptimizeMacros();
             Out("matched opposition hook");
+        }
+
+        // 75. v310 Stupidity.Enter: unit.HasEnchantment(MENTAL_CONDITION_STUPIDITY) -> StupidityOf(unit, id)
+        //     (Boneripper is driven by Thanquol's will: no Dim as the Vats test; helper/StatProfile.cs)
+        {
+            var st = T("Stupidity");
+            var en = st.Methods.Single(m => m.Name.EndsWith("Enter") && m.Parameters.Count == 1 && m.HasBody);
+            int n = 0;
+            foreach (var ins in en.Body.Instructions)
+                if ((ins.OpCode == OpCodes.Call || ins.OpCode == OpCodes.Callvirt) && ins.Operand is MethodReference mr && mr.Name == "HasEnchantment" && mr.Parameters.Count == 1)
+                { ins.OpCode = OpCodes.Call; ins.Operand = H("StupidityOf"); n++; }
+            if (n < 1) throw new Exception("Stupidity HasEnchantment calls: " + n);
+            Out("no stupidity for Boneripper hook: " + n);
         }
 
         mod.Types.Add(new TypeDefinition("", "PersonaePatched", TypeAttributes.NotPublic | TypeAttributes.Sealed | TypeAttributes.Abstract, mod.TypeSystem.Object));

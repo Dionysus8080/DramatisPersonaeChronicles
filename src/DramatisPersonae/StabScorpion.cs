@@ -76,6 +76,14 @@ public static partial class DramatisPersonae
             zsBlade = (b[4].TransformPoint(BLADE_TIP_LOCAL) - b[4].position).magnitude;
             Vector3 d = v.transform.position - uc.transform.position; d.y = 0f;
             zsFwd = d.sqrMagnitude > 1e-4f ? d.normalized : uc.transform.forward;
+            {   // v333: the tail's starting pose, taken once in his own body frame: the animation underneath never moves it again
+                Vector3 sd = Vector3.Cross(Vector3.up, zsFwd), B0 = b[0].position;
+                Vector3 a1w = B0 + (b[2].position - B0) * 0.6f, a2w = b[3].position, a3w = b[4].position;
+                zsA0 = new Vector3[3];
+                Vector3[] aw = { a1w, a2w, a3w };
+                for (int i = 0; i < 3; i++) { Vector3 d0 = aw[i] - B0; zsA0[i] = new Vector3(Vector3.Dot(d0, sd), Vector3.Dot(d0, Vector3.up), Vector3.Dot(d0, zsFwd)); }
+                zsBaseQ = new Quaternion[5]; for (int i = 0; i < 5; i++) zsBaseQ[i] = b[i].localRotation;
+            }
             Log("scorpion strike: from " + (g.idleOk ? "his combat guard" : "the pose he had") + " at " + v.unit.Name + ", tail " + zsNatural.ToString("0.00") + " m + blade " + zsBlade.ToString("0.00") + " m");
         }
 
@@ -182,6 +190,7 @@ public static partial class DramatisPersonae
     }
 
     static readonly Vector3[] zsCurve = new Vector3[41]; static readonly float[] zsArc = new float[41];
+    static Vector3[] zsA0; static Quaternion[] zsBaseQ;   // v333
     static readonly Quaternion[] zsAnimQ = new Quaternion[5];
     static void ZsTail(Transform[] b, StabArmRig g, UnitController uc, Vector3 heart, Vector3 fwd, Vector3 side, float t, float c, float s, float r, float w)
     {
@@ -194,13 +203,11 @@ public static partial class DramatisPersonae
         Vector3 over = H + up * 0.70f + fwd * 0.15f + side * 0.12f, inDir = (heart - over).normalized;
         Vector3 s1 = B - fwd * 0.25f + up * 0.55f, s2 = over, s3 = heart - inDir * zsBlade * 0.55f;                                                        // over the shoulder, point-first in
         Vector3 f1 = B - fwd * 0.30f + up * 0.40f, f2 = H + up * 0.80f + side * 0.15f - fwd * 0.10f, f3 = H + up * 0.65f + side * 0.55f + fwd * 0.10f;      // ripped out, flicked aside
-        if (t > ZS_COIL && t < ZS_HOLD)
-        {   // the held breath: the sting trembles
-            float k = Mathf.Sin(Mathf.PI * (t - ZS_COIL) / (ZS_HOLD - ZS_COIL));
-            c3 += (side * 0.014f * Mathf.Sin(t * 2f * Mathf.PI * 24f) + up * 0.010f * Mathf.Sin(t * 2f * Mathf.PI * 17f)) * k;
-        }
-        // from where the animation holds it, into the coil
-        Vector3 a1 = B + (b[2].position - B) * 0.6f, a2 = b[3].position, a3 = b[4].position;
+        // v333: no tremble on the tail (it read as a wobble); the held breath is in his body alone
+        // from where the tail was when the strike began (fixed in his body frame), into the coil
+        Vector3 a1 = B + side * zsA0[0].x + up * zsA0[0].y + fwd * zsA0[0].z;
+        Vector3 a2 = B + side * zsA0[1].x + up * zsA0[1].y + fwd * zsA0[1].z;
+        Vector3 a3 = B + side * zsA0[2].x + up * zsA0[2].y + fwd * zsA0[2].z;
         Vector3 p1 = Vector3.Lerp(a1, c1, c), p2 = Vector3.Lerp(a2, c2, c), p3 = Vector3.Lerp(a3, c3, c);
         p1 = Vector3.Lerp(p1, s1, s); p2 = Vector3.Lerp(p2, s2, s); p3 = Vector3.Lerp(p3, s3, s);
         p1 = Vector3.Lerp(p1, f1, r); p2 = Vector3.Lerp(p2, f2, r); p3 = Vector3.Lerp(p3, f3, r);
@@ -211,7 +218,7 @@ public static partial class DramatisPersonae
         float k2 = Mathf.Clamp(len / Mathf.Max(0.05f, zsNatural), 0.9f, 2.4f);
         for (int i = 1; i < 5; i++) b[i].localPosition = zsSegOrig[i] * Mathf.Lerp(1f, k2, w);
         // each joint at its share of the length along the curve, each bone turned to point at the next joint
-        for (int i = 0; i < 5; i++) b[i].localRotation = zsAnimQ[i];
+        for (int i = 0; i < 5; i++) b[i].localRotation = zsBaseQ[i];   // v333: posed from the same start every frame (no twist from the animation)
         float acc = 0f;
         for (int j = 0; j < 4; j++)
         {

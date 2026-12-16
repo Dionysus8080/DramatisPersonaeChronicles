@@ -43,6 +43,7 @@ public static partial class DramatisPersonae
     // alone (they would only end up in the wagon, where nobody may take them).
     // v220: in Power Fantasy a Persona loses nothing at all, regular items included; a Lite Persona keeps only his gold items.
     static List<Item> costBefore;
+    static readonly HashSet<MissionEndUnitSave> openWoundPaid = new HashSet<MissionEndUnitSave>();
     static bool costAll;
     public static void PersonaCostStart(MissionEndUnitSave endUnit)
     {
@@ -64,6 +65,17 @@ public static partial class DramatisPersonae
             for (int i = 0; i < endUnit.items.Count && i < costBefore.Count; i++)
                 if (costBefore[i] != null && costBefore[i].Id != 0 && (costAll || PersonaItem((int)costBefore[i].Id)) && endUnit.items[i].Id == 0) { endUnit.items[i] = costBefore[i]; kept++; }
             Log("persona " + PERSONAE[endUnit.unitSave.stats.id].key + ": cost of defeat " + endUnit.costOfLosingId + (kept > 0 ? ", kept " + kept + (costAll ? " item(s)" : " gold item(s)") : "") + (OpenWounded(endUnit) ? ", open wounds" : ""));
+            // v331: in Power Fantasy the defeat costs him nothing at all: no open wounds either, and his slide reads as a
+            // Fortunate Return (cost 1). The wound still counts for his chronicle (a scar line of what he paid to mend it).
+            if (costAll)
+            {
+                bool wounded = false;
+                if (endUnit.enchantments != null)
+                    for (int i = endUnit.enchantments.Count - 1; i >= 0; i--)
+                        if (endUnit.enchantments[i].enchantId == EnchantmentId.OPEN_WOUND) { endUnit.enchantments.RemoveAt(i); wounded = true; }
+                if (wounded) { openWoundPaid.Add(endUnit); Log("persona " + PERSONAE[endUnit.unitSave.stats.id].key + ": open wounds refused (Power Fantasy)"); TestSeen("pf_no_open_wound"); }
+                endUnit.costOfLosingId = 1;
+            }
         }
         catch (Exception e) { Debug.LogError("[Personae] persona cost of defeat failed: " + e); }
         costBefore = null;

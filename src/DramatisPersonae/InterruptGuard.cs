@@ -12,6 +12,7 @@ public static partial class DramatisPersonae
     {
         try
         {
+            if (CoreOff()) return;   // v309: a Core fix
             MissionManager mm = PandoraSingleton<MissionManager>.Instance;
             if (mm == null) return;
             UnitController iu = mm.interruptingUnit;

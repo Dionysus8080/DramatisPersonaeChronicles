@@ -51,7 +51,7 @@ public static partial class DramatisPersonae
                 + ", path " + (cur.AICtrlr.currentPath != null) + ", target " + (cur.AICtrlr.targetEnemy != null && cur.AICtrlr.targetEnemy.unit != null ? cur.AICtrlr.targetEnemy.unit.Name : "-")
                 + (cur.AICtrlr.targetEnemy != null && cur.AICtrlr.targetEnemy.unit != null && IsShadowed(cur.AICtrlr.targetEnemy.unit) ? " (in Shadow Veil)" : ""); } catch (Exception e) { st += " (" + e.Message + ")"; }
             Log("AI WATCHDOG: " + cur.unit.Name + " idle " + (int)idle + " s: " + st + "; " + FlowState(mm, cur));
-            if (HasFile(PersonaDir + "disable_ai_watchdog.txt")) return;
+            if (CoreOff() || HasFile(PersonaDir + "disable_ai_watchdog.txt")) return;
             if (mm.lockNavRefresh) { mm.lockNavRefresh = false; Log("AI WATCHDOG: released a stuck navmesh lock"); }
             if (cur.AICtrlr.targetEnemy != null && cur.AICtrlr.targetEnemy.unit != null && IsShadowed(cur.AICtrlr.targetEnemy.unit))
             { ForgetHidden(cur); Log("AI WATCHDOG: dropped a target hidden in Shadow Veil"); }
@@ -61,7 +61,7 @@ public static partial class DramatisPersonae
         {
             wdStage = 2;
             Log("AI WATCHDOG: " + cur.unit.Name + " stuck " + (int)idle + " s: " + FlowState(mm, cur));
-            if (HasFile(PersonaDir + "disable_ai_watchdog.txt")) return;
+            if (CoreOff() || HasFile(PersonaDir + "disable_ai_watchdog.txt")) return;
             wdEnded++;
             int st = cur.StateMachine.GetActiveStateId();
             if (st == 42)
@@ -90,7 +90,7 @@ public static partial class DramatisPersonae
             // still the same unit's turn 15 s after ending it: hand the turn to the next unit on the initiative ladder
             wdStage = 3;
             Log("AI WATCHDOG: turn did not pass on: " + FlowState(mm, cur));
-            if (HasFile(PersonaDir + "disable_ai_watchdog.txt")) return;
+            if (CoreOff() || HasFile(PersonaDir + "disable_ai_watchdog.txt")) return;
             try
             {
                 int ms = mm.StateMachine.GetActiveStateId();

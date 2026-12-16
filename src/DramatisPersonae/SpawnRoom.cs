@@ -72,7 +72,7 @@ public static partial class DramatisPersonae
     {
         try
         {
-            if (nodes == null || imp == null || units == null) return;
+            if (nodes == null || imp == null || units == null || CoreOff()) return;   // v309: a Core fix
             int nImp = 0;
             for (int i = 0; i < units.Count; i++) if (units[i] != null && units[i].unit != null && units[i].unit.IsImpressive) nImp++;
             int before = nodes.Count, impBefore = imp.Count, added = 0, unchecked_ = 0;

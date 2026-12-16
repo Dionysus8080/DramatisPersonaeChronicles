@@ -25,6 +25,22 @@ public static partial class DramatisPersonae
         { CLASS_SKROLK,     new[] { 20, 25, 30, 35, 35, 30, 30, 20, 25 } },   // v193: T 25, WS 30 (tabletop T5, WS6)
         { CLASS_KRATCH,     new[] { 20, 20, 20, 25, 20, 20, 20, 30, 25 } },
     };
+    // v310: characteristics a Persona has LESS of than his frame. Boneripper is a rat ogre's corpse driven by Thanquol's
+    // will: duller than any living rat ogre (Int 3, a rat ogre's own is 5) and with less presence (Ld 18). He keeps every
+    // tier at this level. What the lost Intelligence would have given him against spells and stuns stays his
+    // (Moulder's Masterwork). Order as PROF_CAP; 0 = not lowered.
+    static readonly Dictionary<int, int[]> PROF_LOWER = new Dictionary<int, int[]>
+    {
+        //                         Str Tgh Agi  Ld Int Alr  WS  BS Acc
+        { CLASS_BONERIPPER, new[] {  0,  0,  0, -1, -2,  0,  0,  0,  0 } },   // -1 = CODE dull_ld, -2 = CODE dull_int
+    };
+    const int INT_INDEX = 4;
+    static bool Lowered(Unit u, int i, out int lo)
+    {
+        int[] l; lo = 0;
+        if (u == null || !PROF_LOWER.TryGetValue(B((int)u.Id), out l) || l[i] == 0) return false;
+        lo = l[i] == -1 ? CODE["dull_ld"].lo : l[i] == -2 ? CODE["dull_int"].lo : l[i]; return true;
+    }
     static bool profileLogged;
     static readonly Dictionary<Unit, int[]> oldTops = new Dictionary<Unit, int[]>();
 
@@ -38,7 +54,8 @@ public static partial class DramatisPersonae
     {
         if (profOff < 0) profOff = ProfileOff() ? 1 : 0;
         int[] cap = ProfCap(u);
-        if (profOff == 1 || dst == null || cap == null) return;
+        if (profOff == 1 || dst == null) return;
+        if (cap == null) { LiteLowerMax(u, dst); return; }
         if (oldTops.Count > 200) oldTops.Clear();
         int[] tops = new int[PROF_MAX.Length]; for (int i = 0; i < tops.Length; i++) tops[i] = int.MaxValue;
         var sMax = typeof(UnitTypeAttributeData).GetProperty("Max").GetSetMethod(true);
@@ -47,17 +64,39 @@ public static partial class DramatisPersonae
             int i = Array.IndexOf(PROF_MAX, c.AttributeId); if (i < 0) continue;
             tops[i] = c.Max;
             if (cap[i] > c.Max) sMax.Invoke(c, new object[] { cap[i] });
+            int lo; if (Lowered(u, i, out lo) && c.Max > lo) sMax.Invoke(c, new object[] { lo });   // v310
         }
         oldTops[u] = tops;
         if (!profileLogged) { profileLogged = true; Log("old-world profiles: legend caps applied (tier power " + PersonaPower(u) + ")"); }
     }
 
+    // v328: Lite has no legend profile, but a lowered characteristic (Boneripper's dull mind) is lowered there too
+    static void LiteLowerMax(Unit u, List<UnitTypeAttributeData> dst)
+    {
+        int lo0; if (u == null || !LiteFor(u) || !Lowered(u, INT_INDEX, out lo0)) return;
+        int[] tops = new int[PROF_MAX.Length]; for (int i = 0; i < tops.Length; i++) tops[i] = int.MaxValue;
+        var sMax = typeof(UnitTypeAttributeData).GetProperty("Max").GetSetMethod(true);
+        foreach (UnitTypeAttributeData c in dst)
+        {
+            int i = Array.IndexOf(PROF_MAX, c.AttributeId); if (i < 0) continue;
+            tops[i] = c.Max;
+            int lo; if (Lowered(u, i, out lo) && c.Max > lo) sMax.Invoke(c, new object[] { lo });
+        }
+        if (oldTops.Count > 200) oldTops.Clear();
+        oldTops[u] = tops;
+    }
+    static int LiteLowered(Unit u, AttributeId id, int num)
+    {
+        int i = Array.IndexOf(PROF_MAX, id); if (i < 0) i = Array.IndexOf(PROF_STAT, id);
+        int lo; return i >= 0 && Lowered(u, i, out lo) ? Math.Min(num, lo) : num;
+    }
     // the old reach of a maximum (raw value under the old ceiling) -> the legend's maximum at this tier
     static int LegendMax(Unit u, int i, int raw, out int curMax)
     {
         int[] cap = ProfCap(u), tops; curMax = raw;
         if (cap == null) return raw;
         if (oldTops.TryGetValue(u, out tops)) curMax = Math.Min(raw, tops[i]);
+        int lo; if (Lowered(u, i, out lo)) { curMax = lo; return lo; }   // v310: the room for points is gone too
         if (cap[i] <= curMax) return curMax;
         return curMax + (int)Math.Round((cap[i] - curMax) * PersonaPower(u), MidpointRounding.AwayFromZero);
     }
@@ -76,7 +115,8 @@ public static partial class DramatisPersonae
         try
         {
             if (profOff == 1 || u == null) return num;
-            int cls = B((int)u.Id); if (cls < CLASS_SNIKCH || cls > CLASS_KRATCH || LiteFor(u)) return num;
+            int cls = B((int)u.Id); if (cls < CLASS_SNIKCH || cls > CLASS_KRATCH) return num;
+            if (LiteFor(u)) return LiteLowered(u, id, num);   // v328
             int i = Array.IndexOf(PROF_MAX, id);
             if (i >= 0)
             {
@@ -161,7 +201,19 @@ public static partial class DramatisPersonae
     {
         try
         {
-            if (profOff == 1 || u == null || ProfCap(u) == null) return;
+            if (profOff == 1 || u == null) return;
+            if (ProfCap(u) == null)
+            {   // v328: Lite: only the lowered characteristics, and the resistances they would have given
+                if (!LiteFor(u)) return;
+                for (int i = 0; i < PROF_STAT.Length; i++)
+                {
+                    int lo; if (!Lowered(u, i, out lo)) continue;
+                    if (u.GetAttribute(PROF_MAX[i]) > lo) u.SetAttribute(PROF_MAX[i], lo);
+                    if (u.GetAttribute(PROF_STAT[i]) > lo) u.SetAttribute(PROF_STAT[i], lo);
+                }
+                DullKeepsResists(u);
+                return;
+            }
             if (miAddMod == null) miAddMod = typeof(Unit).GetMethod("AddAttributeModifier", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             for (int i = 0; i < PROF_STAT.Length; i++)
             {
@@ -172,10 +224,63 @@ public static partial class DramatisPersonae
                 u.SetAttribute(PROF_STAT[i], statF);
                 if (statF > cur && miAddMod != null) miAddMod.Invoke(u, new object[] { AttributeMod.Type.SKILL, PROF_STAT[i], "Living Legend", statF - cur, false });
             }
+            DullKeepsResists(u);
             LegendWounds(u);
             if (!giftLogged) { giftLogged = true; Log("old-world profiles: legend values set on the unit's real attributes"); }
         }
         catch (Exception e) { Debug.LogError("[Personae] profile gift failed: " + e); }
+    }
+
+    // v310: the Intelligence Boneripper lost does not cost him the magic and stun resistance it gave (1% and 2% a point):
+    // he keeps what the legend's Intelligence (its old top, scaled by the tier like every top) would have given him.
+    // Added to the raw values before the game derives them from Intelligence, with a line in each tooltip.
+    static bool dullLogged;
+    static void DullKeepsResists(Unit u)
+    {
+        int lo; if (!Lowered(u, INT_INDEX, out lo)) return;
+        int[] tops; int top = oldTops.TryGetValue(u, out tops) ? tops[INT_INDEX] : lo;
+        int legend = LiteFor(u) ? (top == int.MaxValue ? lo : top) : top >= DULL_OLD_INT ? top : top + (int)Math.Round((DULL_OLD_INT - top) * PersonaPower(u), MidpointRounding.AwayFromZero);
+        int lost = legend - u.GetAttribute(AttributeId.INTELLIGENCE); if (lost <= 0) return;
+        u.SetAttribute(AttributeId.MAGIC_RESISTANCE, u.GetAttribute(AttributeId.MAGIC_RESISTANCE) + lost);
+        u.SetAttribute(AttributeId.STUN_RESIST_ROLL, u.GetAttribute(AttributeId.STUN_RESIST_ROLL) + lost * 2);
+        if (miAddMod != null)
+        {
+            string why = PandoraSingleton<LocalizationManager>.Instance.GetStringById("skill_name_boneripper_moulders_masterwork"); why = System.Text.RegularExpressions.Regex.Replace(why ?? "", "<[^>]*>", "");
+            if (string.IsNullOrEmpty(why) || why.StartsWith("skill_name_")) why = "Moulder's Masterwork";
+            miAddMod.Invoke(u, new object[] { AttributeMod.Type.SKILL, AttributeId.MAGIC_RESISTANCE, why, lost, false });
+            miAddMod.Invoke(u, new object[] { AttributeMod.Type.SKILL, AttributeId.STUN_RESIST_ROLL, why, lost * 2, false });
+        }
+        if (!dullLogged) { dullLogged = true; Log("Boneripper: Int " + u.GetAttribute(AttributeId.INTELLIGENCE) + ", magic resistance +" + lost + ", stun resistance +" + (lost * 2) + " kept"); }
+        TestSeen("br_dull");
+    }
+    static int DULL_OLD_INT { get { return CODE["dull_old_int"].lo; } }   // Boneripper's legend Intelligence before v310
+
+    // v310: Dim as the Vats is gone: Boneripper has no thoughts of his own to lose, he acts when his master's will
+    // calls on him. Stupidity.Enter asks HasEnchantment(MENTAL_CONDITION_STUPIDITY) (the rat ogre's frame carries it):
+    // for him the answer is no, so the test is never rolled. (Hook in PatcherLib, Stupidity.Enter.)
+    static bool willLogged;
+    public static bool StupidityOf(Unit u, EnchantmentTypeId id)
+    {
+        try
+        {
+            if (id == EnchantmentTypeId.MENTAL_CONDITION_STUPIDITY && IsBoneripper(u))
+            {
+                if (!willLogged && PandoraSingleton<MissionManager>.Exists())
+                {
+                    foreach (UnitController uc in PandoraSingleton<MissionManager>.Instance.GetAllUnits())
+                        if (uc != null && uc.unit == u && !uc.Engaged)
+                        {
+                            willLogged = true;
+                            CLog(CN(uc) + " has no will to lose: its master's drives it.", uc, uc);
+                            break;
+                        }
+                }
+                TestSeen("br_nostupid");
+                return false;
+            }
+        }
+        catch (Exception e) { Debug.LogError("[Personae] stupidity check failed: " + e); }
+        return u.HasEnchantment(id);
     }
 
     // v193: Living Legend. A Persona's wounds follow his tabletop Wounds: one Wound is worth a vanilla hero's wounds at

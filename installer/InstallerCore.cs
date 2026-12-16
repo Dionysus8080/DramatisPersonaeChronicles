@@ -21,6 +21,9 @@ public class InstallOptions
     public PersonaMode Player = PersonaMode.Power;   // Off (vanilla warband), Lite or Power
     public PersonaMode AI = PersonaMode.Off;         // Off, Lite or Power
     public bool Matched;                             // v294: matched opposition (more enemy warriors for a warband that outgrows them)
+    public bool Core = true;                         // v309: the Core itself (required with Personae; optional, recommended, without)
+    public bool Deeds = true;                        // v308 Core: the chronicle of deeds for every warrior
+    public bool Variety = true;                      // v308 Core: melee variety for every warrior
     public bool TestEnemies;                         // testing: every AI warband led by enemy Personae
     public bool TestBattle;                          // v253 testing: free actions, durable foes brought close (developer edition)
     public bool Dev;                                 // v230: the developer edition's install (menu badge reads DEV)
@@ -31,7 +34,7 @@ public static class InstallerCore
 {
     public const string Title = "Dramatis Personae Chronicles";
     public const string Volume = "Vol. 1: The Skaven";
-    public const string Version = "295";
+    public const string Version = "342";
     public const string OurDir = "mordheim_Data/StreamingAssets/DramatisPersonae";
     public const string InstallDir = OurDir + "/install";
     // v235: volumes. The shared engine (managed, db, localization, textures, asset_bundle, personae, install) sits at the
@@ -60,6 +63,10 @@ public static class InstallerCore
     // v246: a volume's own modes live in its own folder (Skaven/...), so each volume is set on its own and the others
     // can read it; the engine folder (personae/) keeps only the engine's (test, dev). Older installs had them all there.
     static readonly string[] VolumeModeFiles = { "player_off.txt", "lite.txt", "ai_full.txt", "ai_lite.txt", "opposition_matched.txt" };
+    // v308: the Core: options that need no Persona and no volume, in DramatisPersonae/Core/ (shared by every volume)
+    public const string CoreKey = "Core";
+    static readonly string[] CoreModeFiles = { "opposition_matched.txt", "chronicle_deeds.txt", "melee_variety_all.txt", "core_off.txt" };
+    public static string CoreModeDir(string game) { return P(game, OurDir + "/" + CoreKey); }
     // v230: the developer edition: a marker next to the installer's data. The public download does not carry it.
     public const string DevMarker = "dev_edition.txt";
     public static bool IsDevEdition(string data) { return data != null && File.Exists(Path.Combine(data, DevMarker)); }
@@ -72,6 +79,7 @@ public static class InstallerCore
         new[] { "personae/disable_rating.txt", "All: no legend rating" },
         new[] { "personae/disable_menu_badge.txt", "All: no main menu badge" },
         new[] { "personae/disable_battle_dress.txt", "All: no battle dressing of Persona models" },
+        new[] { "personae/disable_nocull.txt", "All: Persona materials one-sided again (no double-sided fix)" },
         new[] { "personae/disable_attack_variety.txt", "All: no melee strike variety" },
         new[] { "personae/disable_ai_watchdog.txt", "AI: no watchdog (stuck-turn guard)" },
         new[] { "personae/disable_veil_sight.txt", "Stealth: nobody can spot a stealthed character" },
@@ -89,6 +97,8 @@ public static class InstallerCore
         new[] { "Skaven/thanquol/disable_robe.txt", "Thanquol: no robe changes" },
         new[] { "Skaven/thanquol/disable_skitterleap.txt", "Thanquol: no Skitterleap" },
         new[] { "Skaven/boneripper/disable.txt", "Boneripper: no custom look" },
+        new[] { "Skaven/boneripper/disable_stretch.txt", "Boneripper: torso not stretched" },
+        new[] { "Skaven/boneripper/disable_bones.txt", "Boneripper: lower arms on the older tracking rig (not his real bones)" },
         new[] { "Skaven/skrolk/disable.txt", "Skrolk: no custom look or censer rod" },
         new[] { "Skaven/skrolk/disable_flies.txt", "Skrolk: no flies" },
         new[] { "personae/disable_nurgle_fx.txt", "Skrolk: no Nurgle effects" },
@@ -181,6 +191,15 @@ public static class InstallerCore
         if (vm("player_off.txt")) o.Player = PersonaMode.Off;
         o.AI = vm("ai_full.txt") ? PersonaMode.Power : vm("ai_lite.txt") ? PersonaMode.Lite : PersonaMode.Off;
         o.Matched = vm("opposition_matched.txt");
+        string cd = CoreModeDir(game);
+        if (Directory.Exists(cd))
+        {   // v308: the Core's own choices (an install without the Core folder keeps the defaults: deeds and variety on)
+            o.Matched = o.Matched || File.Exists(Path.Combine(cd, "opposition_matched.txt"));
+            o.Deeds = File.Exists(Path.Combine(cd, "chronicle_deeds.txt"));
+            o.Variety = File.Exists(Path.Combine(cd, "melee_variety_all.txt"));
+            o.Core = !File.Exists(Path.Combine(cd, "core_off.txt"));
+            if (!o.Core) { o.Deeds = true; o.Variety = true; }   // the boxes come back ticked if the Core is turned on again
+        }
         o.TestEnemies = File.Exists(Path.Combine(pd, "test_enemy_personae.txt"));
         o.Dev = File.Exists(Path.Combine(pd, "dev.txt"));
         o.TestBattle = File.Exists(Path.Combine(pd, "test_battle.txt"));
@@ -189,7 +208,7 @@ public static class InstallerCore
     }
     public static string Describe(InstallOptions o)
     {
-        return "Player Personae: " + Name(o.Player) + ", AI Personae: " + Name(o.AI) + ", Opposition: " + (o.Matched ? "Matched" : "Vanilla") + (o.TestEnemies ? " (+ test: enemy Personae everywhere)" : "") + (o.TestBattle ? " (+ test battle)" : "") + (o.Dev ? " [developer edition" + (o.Switches.Count > 0 ? ", " + o.Switches.Count + " switch(es)" : "") + "]" : "");
+        return "Player Personae: " + Name(o.Player) + ", AI Personae: " + Name(o.AI) + ", Opposition: " + (o.Matched ? "Matched" : "Vanilla") + ", Core: " + (o.Core ? "on" : "off") + ", Deeds: " + (o.Deeds ? "on" : "off") + ", Melee variety for all: " + (o.Variety ? "on" : "off") + (o.TestEnemies ? " (+ test: enemy Personae everywhere)" : "") + (o.TestBattle ? " (+ test battle)" : "") + (o.Dev ? " [developer edition" + (o.Switches.Count > 0 ? ", " + o.Switches.Count + " switch(es)" : "") + "]" : "");
     }
     public static string Name(PersonaMode m) { return m == PersonaMode.Power ? "Power Fantasy" : m == PersonaMode.Lite ? "Lite" : "Off"; }
 
@@ -379,7 +398,15 @@ public static class InstallerCore
         if (o.Player == PersonaMode.Off) Mode(vmd, "player_off.txt", installed, game);
         if (o.AI == PersonaMode.Power) Mode(vmd, "ai_full.txt", installed, game);
         if (o.AI == PersonaMode.Lite) Mode(vmd, "ai_lite.txt", installed, game);
-        if (o.Matched) Mode(vmd, "opposition_matched.txt", installed, game);
+        string cmd = CoreModeDir(game);   // v308: the Core's options in their own folder
+        Directory.CreateDirectory(cmd);
+        foreach (string m in CoreModeFiles) { string p = Path.Combine(cmd, m); if (File.Exists(p)) File.Delete(p); }
+        if (o.Player != PersonaMode.Off || o.AI != PersonaMode.Off) o.Core = true;   // v309: Personae need the Core
+        if (!o.Core) Mode(cmd, "core_off.txt", installed, game);
+        else if (o.Matched) Mode(cmd, "opposition_matched.txt", installed, game);
+        if (o.Core && o.Deeds) Mode(cmd, "chronicle_deeds.txt", installed, game);
+        if (o.Core && o.Variety) Mode(cmd, "melee_variety_all.txt", installed, game);
+
         if (o.TestEnemies) Mode(pd, "test_enemy_personae.txt", installed, game);
         if (o.Dev) Mode(pd, "dev.txt", installed, game);
         if (o.Dev && o.TestBattle) Mode(pd, "test_battle.txt", installed, game);

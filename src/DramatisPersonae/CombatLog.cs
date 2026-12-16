@@ -1,6 +1,6 @@
 // v163: the Dramatis Personae speak in the battle's own combat log. Every custom mechanic (veil, stab, bodyguard,
 // regeneration, censer, Skitterleap, Bellow, Steady Aim, ...) posts a line there, beside the game's own lines.
-// RULE: every mechanic of every Persona, old or new, posts a CLog line when it fires.
+// RULE (TEXT_RULES.md): every mechanic of every Persona, old or new, posts a CLog line when it fires.
 //  - Names come from the game's own localisation (skill_name_/enchant_title_/item_name_), so they follow the texts.
 //  - A line about a unit shows only if the player could see that unit (or it is the player's own), so nothing
 //    hidden leaks: a veiled enemy Deathmaster stays silent. Gated chances (veil sight, stab roll) are never shown.

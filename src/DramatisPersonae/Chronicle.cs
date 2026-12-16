@@ -59,7 +59,7 @@ public static partial class DramatisPersonae
             if (!PandoraSingleton<MissionManager>.Exists()) return;
             int id = PandoraSingleton<MissionManager>.Instance.GetInstanceID();
             if (id == chronMission) return;
-            chronMission = id; chron.Clear(); chronWound.Clear();
+            chronMission = id; chron.Clear(); chronWound.Clear(); vet.Clear(); deeds.Clear();
             Log("chronicle: new battle");
         }
         catch { }
@@ -129,6 +129,8 @@ public static partial class DramatisPersonae
                 if (prev > cur) vb.damageTaken += prev - cur;
             }
             chronWound[key] = cur;
+            if (killer != null && killer != victim) VetEngage(killer, victim, CauseOf(killer));   // v301: vanilla heroes vs Personae
+            if (cur <= 0 && v.Status != UnitStateId.OUT_OF_ACTION) { VetDown(victim, killer); DeedDown(victim, killer); }
             if (cur > 0 || v.Status == UnitStateId.OUT_OF_ACTION) return;
             int cause = CauseOf(killer);
             // one of ours goes down
@@ -192,6 +194,11 @@ public static partial class DramatisPersonae
             {
                 ChronMiscast(PandoraSingleton<MissionManager>.Instance.GetUnitController(roller));
                 return ok;
+            }
+            if (attr == AttributeId.COMBAT_MELEE_HIT_ROLL || attr == AttributeId.COMBAT_RANGE_HIT_ROLL)   // v301: vanilla heroes vs Personae
+            {
+                UnitController va = PandoraSingleton<MissionManager>.Instance.GetUnitController(roller);
+                if (va != null && va.defenderCtrlr != null) { ChronGuard(); VetEngage(va, va.defenderCtrlr, attr == AttributeId.COMBAT_RANGE_HIT_ROLL ? CA_SHOT : CA_BLADE); }
             }
             if (ok || reverse || (attr != AttributeId.COMBAT_MELEE_HIT_ROLL && attr != AttributeId.COMBAT_RANGE_HIT_ROLL)) return ok;
             UnitController atk = PandoraSingleton<MissionManager>.Instance.GetUnitController(roller);
@@ -267,7 +274,9 @@ public static partial class DramatisPersonae
     }
     static bool OpenWounded(MissionEndUnitSave endUnit)
     {
-        if (endUnit == null || endUnit.enchantments == null) return false;
+        if (endUnit == null) return false;
+        if (openWoundPaid.Contains(endUnit)) return true;   // v331: refused in Power Fantasy, still a scar in his chronicle
+        if (endUnit.enchantments == null) return false;
         for (int i = 0; i < endUnit.enchantments.Count; i++) if (endUnit.enchantments[i].enchantId == EnchantmentId.OPEN_WOUND) return true;
         return false;
     }
@@ -351,6 +360,7 @@ public static partial class DramatisPersonae
     // texts
     static string ChronKey(Unit u) { PersonaDef p; return PERSONAE.TryGetValue((int)u.Id, out p) ? p.key : "default"; }
     // pick a variant: chr_<base>_<persona>_<n>, else chr_<base>_default_<n>; the same entry always reads the same
+    static readonly HashSet<string> chronUsed = new HashSet<string>();
     static string ChronText(string bas, string pk, int seed, params string[] args)
     {
         LocalizationManager loc = PandoraSingleton<LocalizationManager>.Instance;
@@ -360,11 +370,27 @@ public static partial class DramatisPersonae
             while (n < 6 && loc.HasStringId("chr_" + bas + "_" + who + "_" + (n + 1))) n++;
             if (n == 0) continue;
             int v = (int)(((uint)seed * 2654435761u) % (uint)n) + 1;
+            // v318: within one list, a line is not used twice until every variant has been (the next unused one instead)
+            int fresh = -1;
+            for (int t = 0; t < n && fresh < 0; t++) { int w = (v - 1 + t) % n + 1; if (!chronUsed.Contains(bas + "_" + who + "_" + w)) fresh = w; }
+            if (fresh < 0) { for (int w = 1; w <= n; w++) chronUsed.Remove(bas + "_" + who + "_" + w); fresh = v; }
+            v = fresh; chronUsed.Add(bas + "_" + who + "_" + v);
             for (int i = 0; i < args.Length; i++) if (string.IsNullOrEmpty(args[i]) || args[i][0] == '#') args[i] = " " + args[i];
             string r = args.Length > 0 ? loc.GetStringById("chr_" + bas + "_" + who + "_" + v, args) : loc.GetStringById("chr_" + bas + "_" + who + "_" + v);
             return string.IsNullOrEmpty(r) ? r : char.ToUpperInvariant(r[0]) + r.Substring(1);
         }
         return null;
+    }
+    // v301: a line for a pair of Personae (chr_<base>_<one>_<other>_<n>); null when that pair has none (a new Persona)
+    static string ChronPair(string bas, string one, string other, int seed)
+    {
+        LocalizationManager loc = PandoraSingleton<LocalizationManager>.Instance;
+        int n = 0;
+        while (n < 6 && loc.HasStringId("chr_" + bas + "_" + one + "_" + other + "_" + (n + 1))) n++;
+        if (n == 0) return null;
+        int v = (int)(((uint)seed * 2654435761u) % (uint)n) + 1;
+        TestSeen(bas == "ppdown" ? "pp_down_line" : "pp_scar_line");
+        return loc.GetStringById("chr_" + bas + "_" + one + "_" + other + "_" + v);
     }
     static string AOrAn(string s)
     {
@@ -392,7 +418,13 @@ public static partial class DramatisPersonae
         string pk = ChronKey(u), foe = FoeName(PFoe(d)), n = PN(d).ToString();
         switch (e)
         {
-            case CHR_TAKEDOWN: return ChronText("takedown" + sub, pk, seed, foe, n);
+            case CHR_TAKEDOWN:
+                if (sub == 2 && PERSONAE.ContainsKey(PFoe(d)))   // v301: a rival Persona brought down, in a line for that pair
+                {
+                    string pp = ChronPair("ppdown", pk, VetKey(PFoe(d)), seed);
+                    if (pp != null) return pp;
+                }
+                return ChronText("takedown" + sub, pk, seed, foe, n);
             case CHR_STAB: return ChronText("stab" + sub, pk, seed, foe, n);
             case CHR_LUCK: return ChronText("luck" + sub, pk, seed, foe, n);
             case CHR_MULTI: return ChronText("multi_" + CAUSE_KEY[Mathf.Clamp(PCause(d), 0, 5)], pk, seed, foe, n) ?? ChronText("multi", pk, seed, foe, n);
@@ -419,9 +451,11 @@ public static partial class DramatisPersonae
             if (m == null || HasFile(PersonaDir + "disable_chronicle.txt")) return;
             if (udmUnit == null) udmUnit = typeof(UnitDescriptionModule).GetField("currentUnit", BindingFlags.NonPublic | BindingFlags.Instance);
             Unit u = udmUnit != null ? udmUnit.GetValue(m) as Unit : null;
-            if (u == null || !IsPersona(u) || u.UnitSave == null || u.UnitSave.stats == null) return;
+            if (u == null || u.UnitSave == null || u.UnitSave.stats == null) return;
+            if (!IsPersona(u)) { VetTab(m, u, tab); return; }   // v301: a vanilla hero who met a Persona
             List<Tuple<int, EventLogger.LogEvent, int>> hist = u.UnitSave.stats.history;
             LocalizationManager loc = PandoraSingleton<LocalizationManager>.Instance;
+            chronUsed.Clear();   // v318
             int today = PandoraSingleton<HideoutManager>.Exists() ? PandoraSingleton<HideoutManager>.Instance.Date.CurrentDate : int.MaxValue;
             ScrollGroup list = m.listGroupInjuryHistory;
             if (tab == UnitDescriptionModuleTab.INJURIES_AND_MUTATIONS)
@@ -437,7 +471,8 @@ public static partial class DramatisPersonae
                     string inj = ScarName(loc, d);
                     string title = loc.GetStringById("chr_scar_title", inj);
                     string pk = ChronKey(u), cause = CAUSE_KEY[Mathf.Clamp(PCause(d), 0, 5)];
-                    string body = ChronText("scar_" + cause, pk, hist[i].Item1 * 31 + d, FoeName(PFoe(d)), inj) ?? ChronText("scar_mischance", pk, hist[i].Item1, FoeName(0), inj);
+                    string body = PERSONAE.ContainsKey(PFoe(d)) ? ChronPair("ppscar", pk, VetKey(PFoe(d)), hist[i].Item1 * 31 + d) : null;   // v301: put down by a rival Persona
+                    if (body == null) body = ChronText("scar_" + cause, pk, hist[i].Item1 * 31 + d, FoeName(PFoe(d)), inj) ?? ChronText("scar_mischance", pk, hist[i].Item1, FoeName(0), inj);
                     list.AddToList(null, null).GetComponent<InjuryMutationItem>().Set(title, ChronDate(hist[i].Item1) + body, "-");
                     scars++;
                 }
@@ -451,38 +486,44 @@ public static partial class DramatisPersonae
             bool any = false;
             foreach (Tuple<int, EventLogger.LogEvent, int> h in hist) if ((int)h.Item2 >= CHR_SCAR && (int)h.Item2 <= CHR_MILESTONE) { any = true; break; }
             if (!any) return;
-            // rebuild the list as the game does, with our entries in their place
-            list.ClearList();
-            MonthId month = MonthId.MAX_VALUE;
-            int added = 0;
-            for (int i = hist.Count - 1; i >= 0; i--)
-            {
-                Tuple<int, EventLogger.LogEvent, int> h = hist[i];
-                if (h.Item1 > today) continue;
-                string text = VanillaHistoryLine(h, loc);
-                bool ours = (int)h.Item2 >= CHR_SCAR && (int)h.Item2 <= CHR_MILESTONE;
-                if (ours) text = ChronLine(u, h);
-                if (string.IsNullOrEmpty(text)) continue;
-                Date date = new Date(h.Item1);
-                if (date.Month != month)
-                {
-                    list.Setup(m.historyTitleItem, hideBarIfEmpty: true);
-                    month = date.Month;
-                    GameObject go = list.AddToList(null, null);
-                    go.GetComponentsInChildren<UnityEngine.UI.Text>(true)[0].text = month == MonthId.NONE
-                        ? loc.GetStringById("calendar_holiday_" + date.Holiday.ToLowerString())
-                        : loc.GetStringById("calendar_month_" + month.ToLowerString());
-                    list.Setup(m.historyItem, hideBarIfEmpty: true);
-                }
-                WarbandHistoryItem item = list.AddToList(null, null).GetComponent<WarbandHistoryItem>();
-                item.date.text = date.Day == 0 ? string.Empty : date.Day.ToString();
-                item.eventDesc.text = ours ? "<color=" + CL_NAME + ">" + text + "</color>" : text;
-                if (ours) added++;
-            }
-            list.RealignList(true, 0, force: true);
+            int added = ChronHistoryList(m, u, hist, loc, today);
             if (chronTabLogs++ < 6) Log("chronicle: " + u.Name + " history tab, " + added + " highlights");
         }
         catch (Exception e) { if (chronTabLogs++ < 6) Log("chronicle tab: " + e); }
+    }
+    // rebuild the History list as the game does, with our entries in their place (Persona highlights, vanilla heroes' lines)
+    static int ChronHistoryList(UnitDescriptionModule m, Unit u, List<Tuple<int, EventLogger.LogEvent, int>> hist, LocalizationManager loc, int today)
+    {
+        ScrollGroup list = m.listGroupInjuryHistory;
+        list.ClearList();
+        MonthId month = MonthId.MAX_VALUE;
+        int added = 0;
+        for (int i = hist.Count - 1; i >= 0; i--)
+        {
+            Tuple<int, EventLogger.LogEvent, int> h = hist[i];
+            if (h.Item1 > today) continue;
+            int e = (int)h.Item2;
+            bool ours = (e >= CHR_SCAR && e <= CHR_MILESTONE) || IsVetEvent(e) || IsDeedEvent(e);
+            string text = !ours ? VanillaHistoryLine(h, loc) : IsVetEvent(e) ? VetLine(h) : IsDeedEvent(e) ? DeedLine(h) : ChronLine(u, h);
+            if (string.IsNullOrEmpty(text)) continue;
+            Date date = new Date(h.Item1);
+            if (date.Month != month)
+            {
+                list.Setup(m.historyTitleItem, hideBarIfEmpty: true);
+                month = date.Month;
+                GameObject go = list.AddToList(null, null);
+                go.GetComponentsInChildren<UnityEngine.UI.Text>(true)[0].text = month == MonthId.NONE
+                    ? loc.GetStringById("calendar_holiday_" + date.Holiday.ToLowerString())
+                    : loc.GetStringById("calendar_month_" + month.ToLowerString());
+                list.Setup(m.historyItem, hideBarIfEmpty: true);
+            }
+            WarbandHistoryItem item = list.AddToList(null, null).GetComponent<WarbandHistoryItem>();
+            item.date.text = date.Day == 0 ? string.Empty : date.Day.ToString();
+            item.eventDesc.text = ours ? "<color=" + CL_NAME + ">" + text + "</color>" : text;
+            if (ours) added++;
+        }
+        list.RealignList(true, 0, force: true);
+        return added;
     }
     static string ChronDate(int d)
     {

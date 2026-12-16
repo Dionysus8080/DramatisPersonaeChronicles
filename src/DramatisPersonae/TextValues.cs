@@ -50,6 +50,10 @@ public static partial class DramatisPersonae
         { "rating_x_kratch", new TV(275, 275, false) },
         // v198 chronicle (Persona highlights)
         { "chron_per_battle", new TV(2, 2, false) },       // highlights kept per Persona per battle, rarest first
+        { "chron_vet_per_battle", new TV(2, 2, false) },
+        { "chron_deeds_per_battle", new TV(2, 2, false) },   // v308: deed lines kept per warrior per battle, the greatest first
+        { "chron_deed_haul", new TV(3, 3, false) },          // v308: enemies out of action in one battle for a "red day" line
+        { "chron_deed_rank_gap", new TV(3, 3, false) },      // v308: ranks a felled foe must stand above him for a "giant" line   // v301: lines kept per vanilla hero per battle (one per Persona met), the greatest deed first
         { "chron_multi", new TV(3, 3, false) },            // foes out of action from one action
         { "chron_multi_thanquol", new TV(4, 4, false) },   // the same for the Grey Seer
         { "chron_long_shot", new TV(22, 22, false) },      // Kratch: a hero or better taken out from this far (m)
@@ -62,6 +66,9 @@ public static partial class DramatisPersonae
         { "chron_plague", new TV(5, 5, false) },           // Skrolk: enemies touched by his plagues in one battle
         { "veil_sight_cap_kin", new TV(20, 20, false) },  // Shadow Calls to Shadow: a shadow-walker's best chance to glimpse him (%)
         { "bodyguard_range", new TV(8, 8, false) },
+        { "dull_int", new TV(3, 3, false) },            // v310 Boneripper: Intelligence (a living rat ogre has 5)
+        { "dull_ld", new TV(18, 18, false) },           // v310 Boneripper: Leadership
+        { "dull_old_int", new TV(25, 25, false) },      // v310 Boneripper: the legend Intelligence whose magic/stun resistance he keeps
         { "slave_shield_range", new TV(2, 2, false) },   // v248: Slave Shield: metres to the ally who takes the blow     // Boneripper's Bodyguard: metres from Thanquol
         { "censer_range", new TV(2, 2, false) },        // Plague Censer reach (m)
         { "children_range", new TV(4, 4, false) },      // Children of Nurgle reach (m)
@@ -216,8 +223,30 @@ public static partial class DramatisPersonae
     public const string ENG_NO = "Cannot be drawn while engaged.";
     public const string ENG_YES = "At the height of his art he can draw it even in the thick of melee.";
     static readonly Regex ONE_TURN = new Regex(@"(?<![\d.])1((?:</color>)?) turns\b");
+    // v326: the game prints "++key" when a text's format fails, e.g. "retro_critical" ("{0} critical") handed an empty damage
+    // text by a hit that takes its mark straight Out of Action (Shadow Stab): show the plain words instead
+    static bool locHoleBusy;
+    static string LocHole(string s, string key)
+    {
+        if (locHoleBusy || s == null || key == null || s != "++" + key) return s;
+        try
+        {
+            locHoleBusy = true;
+            string raw = PandoraSingleton<LocalizationManager>.Instance.GetStringById(key);
+            if (raw == null || raw.StartsWith("++")) return s;
+            string t = System.Text.RegularExpressions.Regex.Replace(raw, @"\{\d+\}", "").Trim();
+            if (t.Length == 0) return s;
+            if (locHoleLogs++ < 10) Log("text hole filled: " + key + " -> '" + t + "'");
+            try { TestSeen("text_hole"); } catch { }
+            return t;
+        }
+        catch { return s; }
+        finally { locHoleBusy = false; }
+    }
+    static int locHoleLogs;
     public static string LocFill(string s, string key)
     {
+        s = LocHole(s, key);
         s = LiteText(s);   // v199
         if (s == null || key == null || s.IndexOf("[[", StringComparison.Ordinal) < 0) return s;
         string done;

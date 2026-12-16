@@ -1,4 +1,4 @@
-// v246: shared mechanic registries. Each mechanic is keyed on what the character carries or
+// v246: shared mechanic registries (MECHANICS.md table B). Each mechanic is keyed on what the character carries or
 // has learned, never on who he is: any character of any volume that registers here (or simply carries the item /
 // knows the skill) gets the same rules, visuals and combat-log lines, even with every Vol. 1 Persona switched off.
 //   GUARDS   a skill that shields a ward standing near (Boneripper's Bodyguard of the Grey Seer)
@@ -8,6 +8,7 @@
 //   ON_HIT   a weapon that leaves a state on the foe it wounds in melee (Warpfire Cestus: a warpfire burn)
 //   GOADS    a skill that forces foes who fail a Leadership test to fight the user (Bellow of the Pits), see Bellow.cs
 //   SWEEPS   an item that gives a free Perception sweep each turn, foes found glow (Warp-Lens Goggles), see Gloomsight.cs
+//   SWEEP_SKILLS  the same from a passive skill, quiet (Shadow-Wrapped: The Assassin's Instincts), see Gloomsight.cs
 //   MUZZLES  a weapon whose user sights from its muzzle, past cover (Gloomsting's Long Barrel), see LongBarrel.cs
 //   AMMO     skills whose rounds are counted and paid for from the warband's stash (Gloomsting), see KratchAmmo.cs
 using System;
@@ -19,7 +20,7 @@ public static partial class DramatisPersonae
     // ---------------------------------------------------------------- definitions
     public class GuardDef
     {
-        public int enchant; public string rangeKey; public Func<Unit, bool> ward;
+        public int enchant; public string rangeKey; public Func<Unit, bool> ward, bearer;
         public Func<UnitController, string> line;
     }
     public class RegenDef { public string code; public Func<Unit, int, string> line; }
@@ -27,7 +28,7 @@ public static partial class DramatisPersonae
     public class HurtDef { public int enchant; public Func<Unit, string> line; }
     public class HitDef { public int enchant; public string fx; public Func<UnitController, UnitController, string> line; }
     public class GoadDef { public int enchant; public string radiusKey, penaltyKey, name, statusName; }
-    public class SweepDef { public string name, offFile; public bool kratchEye; }   // kratchEye: the beam starts at his telescope-eye (EYE_TIP)
+    public class SweepDef { public string name, offFile; public bool kratchEye, quiet; }   // kratchEye: the beam starts at his telescope-eye (EYE_TIP); quiet: no beam, no sound (v319)
     public class MuzzleDef { public string reachKey; public float reach; }
     public class AmmoDef { public int weapon; public bool backfire; }
     public class ShieldDef { public string rangeKey; public Func<UnitController, UnitController, string> guardLine, allyLine; }
@@ -35,7 +36,7 @@ public static partial class DramatisPersonae
     // ---------------------------------------------------------------- the registries (skill / item -> rule)
     public static readonly Dictionary<int, GuardDef> GUARDS = new Dictionary<int, GuardDef>
     {
-        { BODYGUARD_SKILL, new GuardDef { enchant = BODYGUARD_ENCHANT, rangeKey = "bodyguard_range", ward = IsThanquol,
+        { BODYGUARD_SKILL, new GuardDef { enchant = BODYGUARD_ENCHANT, rangeKey = "bodyguard_range", ward = IsThanquol, bearer = IsBoneripper,
             line = uc => CN(uc) + " looms over his master: " + EnN(BODYGUARD_ENCHANT, "Bodyguard of the Grey Seer") + "." } },
     };
     public static readonly Dictionary<int, RegenDef> REGENS = new Dictionary<int, RegenDef>
@@ -70,6 +71,12 @@ public static partial class DramatisPersonae
     public static readonly Dictionary<int, SweepDef> SWEEPS = new Dictionary<int, SweepDef>
     {
         { WARP_LENS, new SweepDef { name = "Warp-Lens Goggles", offFile = "Skaven/kratch/disable_gloomsight.txt", kratchEye = true } },
+    };
+    // v319: the same free sweep from a passive skill (an instinct, not a lens): quiet, no beam, the foes it finds show faintly
+    public const int SHADOW_WRAPPED_SKILL = 1711;
+    public static readonly Dictionary<int, SweepDef> SWEEP_SKILLS = new Dictionary<int, SweepDef>
+    {
+        { SHADOW_WRAPPED_SKILL, new SweepDef { name = "The Assassin's Instincts", offFile = "Skaven/snikch/disable_instincts.txt", quiet = true } },
     };
     public static readonly Dictionary<int, MuzzleDef> MUZZLES = new Dictionary<int, MuzzleDef>
     {
@@ -150,24 +157,59 @@ public static partial class DramatisPersonae
                     }
                     if (hit > 0) { Log("aura (" + ad.dmgKey + "): " + hit + " foes"); CLog(ad.line(u, hit), uc); }
                 }
-            // guards: in reach of a living ward -> the guard state, else it lapses
-            if (u.PassiveSkills != null)
-                foreach (KeyValuePair<int, GuardDef> g in GUARDS)
-                {
-                    bool knows = false;
-                    foreach (SkillData sd in u.PassiveSkills) if (sd != null && B((int)sd.Id) == g.Key) { knows = true; break; }
-                    if (!knows) continue;
-                    float range = CODE[g.Value.rangeKey].lo; bool near = false;
-                    foreach (UnitController o in mm.allUnitsList)
-                    {
-                        if (o == null || o == uc || o.unit == null || o.unit.Status == UnitStateId.OUT_OF_ACTION || TeamOf(o) != TeamOf(uc) || !g.Value.ward(o.unit)) continue;
-                        if (Vector3.Distance(o.transform.position, uc.transform.position) <= range) { near = true; break; }
-                    }
-                    if (near) { u.AddEnchantment((EnchantmentId)TE(g.Value.enchant, u), u, false); Log("guard " + g.Key + " active (ward within " + range + " m)"); CLog(g.Value.line(uc), uc); }
-                    else if (HasTier(u, g.Value.enchant)) RemoveTiers(u, g.Value.enchant);
-                }
+            // guards: in reach of a living ward -> the guard state, else it lapses (v333: also checked twice a second, GuardTick)
+            GuardCheck(u, uc, mm);
         }
         catch (Exception ex) { Debug.LogError("[Personae] mechanics turn start failed: " + ex); }
+    }
+
+    // v333: the guard state follows the guard as he moves, not only at the start of his turn; the bearer is known by
+    // the skill or by who he is (Boneripper is always the Grey Seer's bodyguard, whatever his skill list says)
+    static float guardNext; static readonly HashSet<int> guardSaid = new HashSet<int>();
+    static void GuardTick()
+    {
+        if (Time.unscaledTime < guardNext || !PandoraSingleton<MissionManager>.Exists()) return;
+        guardNext = Time.unscaledTime + 0.5f;
+        MissionManager mm = PandoraSingleton<MissionManager>.Instance;
+        if (mm == null || mm.allUnitsList == null) return;
+        foreach (UnitController uc in new List<UnitController>(mm.allUnitsList))
+            if (uc != null && uc.unit != null && uc.unit.Status != UnitStateId.OUT_OF_ACTION) GuardCheck(uc.unit, uc, mm);
+    }
+    static bool GuardKnows(Unit u, KeyValuePair<int, GuardDef> g)
+    {
+        if (g.Value.bearer != null && g.Value.bearer(u)) return true;
+        if (u.PassiveSkills != null) foreach (SkillData sd in u.PassiveSkills) if (sd != null && B((int)sd.Id) == g.Key) return true;
+        return false;
+    }
+    static GuardDef GuardOf(Unit u) { if (u == null) return null; foreach (var g in GUARDS) if (GuardKnows(u, g)) return g.Value; return null; }
+    static void GuardCheck(Unit u, UnitController uc, MissionManager mm)
+    {
+        if (u == null || uc == null) return;
+        foreach (KeyValuePair<int, GuardDef> g in GUARDS)
+        {
+            if (!GuardKnows(u, g)) continue;
+            float range = CODE[g.Value.rangeKey].lo; bool near = false;
+            foreach (UnitController o in mm.allUnitsList)
+            {
+                if (o == null || o == uc || o.unit == null || o.unit.Status == UnitStateId.OUT_OF_ACTION || TeamOf(o) != TeamOf(uc) || !g.Value.ward(o.unit)) continue;
+                if (Vector3.Distance(o.transform.position, uc.transform.position) <= range) { near = true; break; }
+            }
+            if (guardSaid.Add(uc.GetInstanceID()))
+            {   // v334: once a battle per guard: who he watches and how far off the nearest one is
+                float nd = -1f;
+                foreach (UnitController o in mm.allUnitsList)
+                    if (o != null && o != uc && o.unit != null && g.Value.ward(o.unit)) { float d = Vector3.Distance(o.transform.position, uc.transform.position); if (nd < 0f || d < nd) nd = d; }
+                Log("guard " + g.Key + ": " + u.Name + " watches for his ward (reach " + range + " m, nearest " + (nd < 0f ? "none on the field" : nd.ToString("0.0") + " m") + ")");
+            }
+            bool has = HasTier(u, g.Value.enchant);
+            if (near && !has)
+            {
+                u.AddEnchantment((EnchantmentId)TE(g.Value.enchant, u), u, false);
+                Log("guard " + g.Key + " active (ward within " + range + " m)");
+                CLog(g.Value.line(uc), uc); TestSeen("guard_on");
+            }
+            else if (!near && has) { RemoveTiers(u, g.Value.enchant); Log("guard " + g.Key + " lapsed (no ward within " + range + " m)"); }
+        }
     }
 
     // ---------------------------------------------------------------- shields (ComputeWound start, via StabComputeWound)
@@ -188,7 +230,7 @@ public static partial class DramatisPersonae
         {
             if (o == null || o == m || o == uc || o.unit == null || o.unit.Status == UnitStateId.OUT_OF_ACTION || TeamOf(o) != TeamOf(m)) continue;
             float dist = Vector3.Distance(o.transform.position, m.transform.position);
-            GuardDef gd; bool isGuard = KnownIn(o.unit, GUARDS, out gd) != 0 && gd.ward(m.unit) && dist <= CODE[gd.rangeKey].lo;
+            GuardDef gd = GuardOf(o.unit); bool isGuard = gd != null && gd.ward(m.unit) && dist <= CODE[gd.rangeKey].lo;
             if (!isGuard && dist > reach) continue;
             if (guard && !isGuard) continue;
             if ((isGuard && !guard) || dist < best) { pick = o; guard = isGuard; best = dist; }
@@ -252,8 +294,12 @@ public static partial class DramatisPersonae
         Unit u = owner.unit;
         Item w = u.Items[(int)u.ActiveWeaponSlot];
         if (w == null || B((int)w.Id) != ad.weapon || owner.defenderCtrlr == null) return;
-        CountAmmo(owner);
-        if (ad.backfire && PandoraSingleton<MissionManager>.Instance.NetworkTyche.Rand(0, 100) < CODE["backfire_chance"].lo)
+        int n = CountAmmo(owner);
+        if (!ad.backfire) return;
+        int roll = PandoraSingleton<MissionManager>.Instance.NetworkTyche.Rand(0, 100);
+        bool forced = TestBattle && n > 0 && n % 3 == 0;   // DEV Test battle: every 3rd round backfires, so it can be tested
+        Log("backfire roll " + roll + " vs " + CODE["backfire_chance"].lo + (forced ? " (test battle: every 3rd round backfires)" : ""));
+        if (forced || roll < CODE["backfire_chance"].lo)
             owner.StartCoroutine(Backfire(owner));
     }
 }

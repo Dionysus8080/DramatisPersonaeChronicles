@@ -187,6 +187,7 @@ public static partial class DramatisPersonae
         try { WatchdogAction(owner); AIActionLog(action, owner); } catch { }
         try { NurgleCastStart(action, owner); } catch (Exception ex) { Debug.LogError("[Personae] nurgle cast fx: " + ex); }   // v124
         try { SpellVoiceCast(action, owner); } catch (Exception ex) { Debug.LogError("[Personae] spell voice: " + ex); }   // v251
+        try { ThirteenCast(action, owner); } catch (Exception ex) { ShadeError(ex); }   // v312
         try { CastPoseStart(action, owner); } catch (Exception ex) { CastRestore(); Debug.LogError("[Personae] cast pose: " + ex); }   // v277
         try { BellowActivate(action, owner); } catch (Exception ex) { Debug.LogError("[Personae] bellow failed: " + ex); }
         try { AmmoActivate(action, owner); } catch (Exception ex) { Debug.LogError("[Personae] ammo failed: " + ex); }   // v246
@@ -256,6 +257,7 @@ public static partial class DramatisPersonae
     {
         try { FlickerWarpLights(); } catch { }
         try { TestEnsure(); } catch { }   // v253
+        try { GuardTick(); } catch (Exception e) { if (opBarLogs++ < 4) Debug.LogError("[Personae] guard tick: " + e); }   // v333
         try { OpBarTick(); } catch (Exception e) { if (opBarLogs++ < 4) Debug.LogError("[Personae] op bar: " + e); }
         try { AIWatchdog(uc); } catch (Exception e) { Debug.LogError("[Personae] ai watchdog: " + e); }
         try { if (gsUnit == uc) GloomsightTick(uc); } catch (Exception e) { gsUnit = null; Debug.LogError("[Personae] gloomsight tick: " + e); }   // v246: any sweeper
@@ -446,6 +448,7 @@ public static partial class DramatisPersonae
                 firstBone = false;
                 if (System.IO.File.Exists(BoneDir + "disable.txt")) { Log("Boneripper look disabled by disable.txt"); boneFailed = true; return; }
             }
+            try { BrBeforeRebind(umc); } catch (Exception e) { brBonesOff = true; Debug.LogError("[Personae] Boneripper rig fold failed: " + e); }
             DressBoneripper(umc);
             // (v19) back engine and body shards are now skinned into the body mesh (.aug); runtime placement retired
         }
@@ -501,7 +504,7 @@ public static partial class DramatisPersonae
                         }
                     }
                     Material[] ms = smr.sharedMaterials; bool changed = false;
-                    if (SnikchLookPaint(orig, ms, umc)) { smr.sharedMaterials = ms; mats++; continue; }   // v292: the new look's paint
+                    if (SnikchLookPaint(orig, ms, umc)) { NoCull(ms); smr.sharedMaterials = ms; mats++; continue; }   // v292: the new look's paint
                     for (int i = 0; i < ms.Length; i++)
                     {
                         Material mt = ms[i];
@@ -519,7 +522,7 @@ public static partial class DramatisPersonae
                         if (t == null) continue;
                         Material c = new Material(mt); c.name = "snikch_" + mt.name; c.SetTexture("_MainTex", t); ms[i] = c; changed = true; mats++;
                     }
-                    if (changed) smr.sharedMaterials = ms;
+                    if (changed) { NoCull(ms); smr.sharedMaterials = ms; }
                 }
                 catch (Exception e)
                 {
@@ -568,6 +571,16 @@ public static partial class DramatisPersonae
             Material[] ms0 = r.sharedMaterials;
             for (int i = 0; i < ms0.Length; i++) if (ms0[i] != null && ms0[i].shader != null && ms0[i].HasProperty("_Illum") && ms0[i].mainTexture != null && ms0[i].mainTexture.name.StartsWith("ska_ogre_")) { emissive = ms0[i].shader; break; }
         }
+        // v303: the vanilla Rat Ogre wears no emissive shader, so his glow maps (runes, shards, grille vapour, eye censers)
+        // were never shown in game: borrow the game's emissive skin shader like Snikch does
+        if (emissive == null) emissive = PersonaEmissive(false);
+        if (emissive == null)
+        {
+            Material[] all = Resources.FindObjectsOfTypeAll<Material>();
+            for (int i = 0; i < all.Length && emissive == null; i++)
+                if (all[i] != null && all[i].shader != null && all[i].HasProperty("_Illum") && all[i].shader.name.Contains("Emissive") && !all[i].shader.name.Contains("No Cull")) emissive = all[i].shader;
+        }
+        if (firstBoneGlowLog) { firstBoneGlowLog = false; Log("Boneripper glow shader: " + (emissive != null ? emissive.name : "none found - no glow")); }
         bool harness = false, collar = false;
         if (umc.unit != null && umc.unit.Items != null)
             foreach (Item it in umc.unit.Items)
@@ -603,12 +616,19 @@ public static partial class DramatisPersonae
                     if (m != orig) UnityEngine.Object.Destroy(m);
                     m = r;
                 }
+                // v306: his torso stretched taller (room for both pairs of arms): every part above the waist rides up smoothly
+                if (BrStretchOn() && orig.bounds.max.y > brStretch[0])
+                {
+                    if (m == orig) { m = UnityEngine.Object.Instantiate(orig); m.name = orig.name; }
+                    StretchBoneripper(m);
+                    if (full != null && full != orig) StretchBoneripper(full);
+                }
                 if (m != cur)
                 {
                     m.name = orig.name + "_boneripper"; smr.sharedMesh = m; augOrig[m] = orig;
                     if (cur != orig && augOrig.ContainsKey(cur)) augOrig.Remove(cur);
                 }
-                if (full != null && full != orig) { full.name = orig.name + "_boneripper"; augOrig[full] = orig; rigPending.Add(new RigJob { smr = smr, full = full, side = rigSide, orig = orig }); }
+                if (full != null && full != orig) { full.name = orig.name + "_boneripper"; augOrig[full] = orig; rigPending.Add(new RigJob { smr = smr, full = full, side = rigSide, orig = orig, umc = umc }); }
                 if (m != orig) aug++;
             }
             catch (Exception e) { Log("augment " + orig.name + " failed: " + e.Message); }
@@ -640,7 +660,7 @@ public static partial class DramatisPersonae
                     if (!c.HasProperty("_Illum")) c.shader = emissive;
                     c.SetTexture("_Illum", gl);
                     if (c.HasProperty("_GlowColor")) c.SetColor("_GlowColor", new Color(0.3f, 1f, 0.2f, 1f));
-                    if (c.HasProperty("_GlowStrength")) c.SetFloat("_GlowStrength", 2.2f);
+                    if (c.HasProperty("_GlowStrength")) c.SetFloat("_GlowStrength", tn.StartsWith("ska_ogre_gear_head") ? 6.5f : 2.2f);   // v334: the grille vapour burns brighter
                 }
                 else if (tn.StartsWith("ska_ogre_head_") && c.HasProperty("_Illum"))
                 {
@@ -654,7 +674,7 @@ public static partial class DramatisPersonae
                 }
                 ms[i] = c; changed = true; n++;
             }
-            if (changed) r.sharedMaterials = ms;
+            if (changed) { NoCull(ms); r.sharedMaterials = ms; }
         }
         Log("Boneripper dressed: " + n + " material(s), " + aug + " mesh(es) with spikes/warpstone");
         int rigged = 0;
@@ -780,24 +800,38 @@ public static partial class DramatisPersonae
         Transform root = umc.animator.transform;
         if (root.Find("boneripper_lower_warpfire") != null) return;
         var ci = System.Globalization.CultureInfo.InvariantCulture; int k = 0;
+        // v319: the lower censers are rigid on his chest bone (rig_spine3), so their fire rides that bone too
+        Transform chest = null; Matrix4x4 chestBind = Matrix4x4.identity;
+        foreach (SkinnedMeshRenderer s in umc.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (s == null || s.sharedMesh == null || s.bones == null) continue;
+            Matrix4x4[] bp = s.sharedMesh.bindposes;
+            for (int b = 0; b < s.bones.Length && b < bp.Length; b++)
+                if (s.bones[b] != null && s.bones[b].name == "rig_spine3") { chest = s.bones[b]; chestBind = bp[b]; break; }
+            if (chest != null) break;
+        }
+        if (chest != null && chest.Find("boneripper_lower_warpfire") != null) return;
         foreach (string line in System.IO.File.ReadAllLines(BoneDir + "boneripper_lower_braziers.txt"))
         {
             string[] p = line.Split(' '); if (p.Length < 3) continue;
             GameObject go = new GameObject("boneripper_lower_warpfire");
-            go.transform.SetParent(root, false);
-            go.transform.localPosition = new Vector3(float.Parse(p[0], ci), float.Parse(p[1], ci), float.Parse(p[2], ci));
+            Vector3 at = new Vector3(float.Parse(p[0], ci), float.Parse(p[1], ci), float.Parse(p[2], ci));
+            if (BrStretchOn()) at = BrLift(at);
+            if (chest != null) { go.transform.SetParent(chest, false); go.transform.localPosition = chestBind.MultiplyPoint3x4(at); }
+            else { go.transform.SetParent(root, false); go.transform.localPosition = at; }
             Light l = go.AddComponent<Light>();
             l.type = LightType.Point; l.color = new Color(0.35f, 1f, 0.22f); l.range = 2.0f; l.intensity = 1.3f; l.shadows = LightShadows.None;
             warpLights.Add(l);
             if (!moteFailed)
             {
-                try { AddMotes(go, null); ParticleSystem ps = go.GetComponent<ParticleSystem>(); if (ps != null) { ps.emissionRate = 7f; ps.startSize = 0.045f; ps.startSpeed = 0.25f; ps.startLifetime = 0.9f; ps.maxParticles = 30; } }
+                try { AddMotes(go, null); ParticleSystem ps = go.GetComponent<ParticleSystem>(); if (ps != null) { ps.emissionRate = 4f; ps.startSize = 0.035f; ps.startSpeed = 0.05f; ps.startLifetime = 0.8f; ps.maxParticles = 12; } }
                 catch (Exception e) { moteFailed = true; Log("motes skipped: " + e.Message); }
             }
             try { AddCenserSmoke(go); } catch (Exception e) { Log("censer smoke skipped: " + e.Message); }
             k++;
         }
-        Log("Boneripper: warpfire at " + k + " lower censer(s)");
+        Log("Boneripper: warpfire at " + k + " lower censer(s)" + (chest != null ? ", riding his chest" : ", on his root"));
+        try { if (k > 0 && chest != null) TestSeen("br_baked"); } catch { }
         try { if (k > 0) TestSeen("br_lore"); } catch { }
     }
     static void AddFistFire(UnitMenuController umc, string prefix)
@@ -808,6 +842,8 @@ public static partial class DramatisPersonae
             SkinnedMeshRenderer s = ss[i];
             if (s == null || !s.name.StartsWith(prefix) || s.sharedMesh == null) continue;
             Transform[] bones = s.bones; Matrix4x4[] bp = s.sharedMesh.bindposes;
+            if (bones == null || bones.Length == 0) { if (breathTries == 0) Log("Boneripper breath: " + s.name + " has no bones, looking at the next helm part"); continue; }   // v337
+            Mesh bo; if ((bp == null || bp.Length == 0) && augOrig.TryGetValue(s.sharedMesh, out bo) && bo != null) bp = bo.bindposes;   // v334
             Vector3 c = s.sharedMesh.bounds.center;
             Transform best = null; Vector3 local = Vector3.zero; float bd = float.MaxValue;
             for (int b = 0; b < bones.Length && b < bp.Length; b++)
@@ -832,7 +868,7 @@ public static partial class DramatisPersonae
                 {
                     AddMotes(go, null);
                     ParticleSystem ps = go.GetComponent<ParticleSystem>();
-                    if (ps != null) { ps.emissionRate = 8f; ps.startSize = 0.05f; ps.startSpeed = 0.25f; ps.startLifetime = 0.9f; ps.maxParticles = 30; }
+                    if (ps != null) { ps.emissionRate = 5f; ps.startSize = 0.04f; ps.startSpeed = 0.05f; ps.startLifetime = 0.8f; ps.maxParticles = 14; }
                 }
                 catch (Exception e) { moteFailed = true; Log("motes skipped: " + e.Message); }
             }
@@ -1134,7 +1170,7 @@ public static partial class DramatisPersonae
                     Log("staff shader: " + (m.shader != null ? m.shader.name : "null"));
                     string dir = sigil ? ThanquolLookDir : ThanquolDir;
                     Material nm = new Material(m); nm.name = sigil ? "thanquol_sigil" : "thanquol_staff";
-                    Shader em = Shader.Find("Mordheim/Bumped Diffuse Specular Emissive No Cull Transparent IBL");
+                    Shader em = PersonaEmissive(true);
                     if (em != null) { nm.shader = em; Log("staff uses emissive shader"); }
                     else Log("emissive shader not found - runes painted without glow");
                     nm.SetTexture("_MainTex", LoadTexFrom(dir, "thanquol_staff_diff.png", false));
@@ -1149,6 +1185,7 @@ public static partial class DramatisPersonae
                     if (sigil) sigilMat = nm; else staffMat = nm;
                 }
                 r.sharedMaterial = sigil ? sigilMat : staffMat; n++;
+                MeshRenderer piece; if (sigil && sigilPieces.TryGetValue(r, out piece) && piece != null) { piece.sharedMaterial = sigilMat; piece.enabled = r.enabled; piece.gameObject.layer = r.gameObject.layer; }
                 Mesh sm = r is SkinnedMeshRenderer ? ((SkinnedMeshRenderer)r).sharedMesh : r.GetComponent<MeshFilter>() != null ? r.GetComponent<MeshFilter>().sharedMesh : null;
                 if (sm != null && sm.name.StartsWith("ska_staff_01") && !sm.name.StartsWith("ska_staff_01_cloth"))
                     AddWarpLight(r.transform, ic, sigil ? new Vector3(0f, 1.10f, 0f) : new Vector3(0.02f, 0.97f, 0.04f));
@@ -1178,6 +1215,7 @@ public static partial class DramatisPersonae
         }
         catch (Exception e) { Log("warp light failed: " + e.Message); }
     }
+    const float MOTE_RADIUS = 0.035f;
     static void AddMotes(GameObject go, ItemController ic)
     {
         if (moteMat == null)
@@ -1205,10 +1243,14 @@ public static partial class DramatisPersonae
             Log("mote material: " + moteMat.shader.name);
         }
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.startLifetime = 1.4f; ps.startSpeed = 0.12f; ps.startSize = 0.05f;
-        ps.startColor = new Color(0.4f, 1f, 0.3f, 0.9f); ps.gravityModifier = -0.04f;
-        ps.simulationSpace = ParticleSystemSimulationSpace.World; ps.maxParticles = 60;
-        ps.emissionRate = 18f;
+        // v310: the motes rise from the warpstone itself. Without a shape Unity emits from a 1 m wide cone, which made
+        // a loose green aura around the whole model: now a small sphere at the source, slow, few and short-lived.
+        ps.startLifetime = 1.0f; ps.startSpeed = 0.04f; ps.startSize = 0.04f;
+        ps.startColor = new Color(0.4f, 1f, 0.3f, 0.9f); ps.gravityModifier = -0.03f;
+        ps.simulationSpace = ParticleSystemSimulationSpace.World; ps.maxParticles = 24;
+        ps.emissionRate = 6f;
+        try { var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = MOTE_RADIUS; } catch (Exception e) { Log("mote shape skipped: " + e.Message); }
+        TestSeen("motes_tight");
         ParticleSystemRenderer pr = go.GetComponent<ParticleSystemRenderer>();
         pr.sharedMaterial = moteMat;
         ps.Play();
@@ -1220,9 +1262,23 @@ public static partial class DramatisPersonae
         // v278: warp-tainted smoke curling up out of a censer's vent holes
         if (smokeMat == null)
         {
-            Shader sh = Shader.Find("Particles/Alpha Blended");
+            Shader sh = Shader.Find("Sprites/Default");   // v337: draws in game (Skrolk's flies use it); "Alpha Blended Factor" showed nothing
+            if (sh == null) sh = Shader.Find("Particles/Alpha Blended");
             if (sh == null) sh = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
-            if (sh == null) return;
+            if (sh == null) sh = Shader.Find("Mordheim/Alpha Blended Factor");
+            // v303: the game build carries none of Unity's stock particle shaders (the breath and the censer smoke were
+            // silently never made): borrow an alpha-blended particle shader from the game's own loaded materials
+            if (sh == null)
+            {
+                Material[] all = Resources.FindObjectsOfTypeAll<Material>();
+                for (int i = 0; i < all.Length && sh == null; i++)
+                    if (all[i] != null && all[i].shader != null && all[i].shader.name.Contains("Alpha Blended")) sh = all[i].shader;
+                for (int i = 0; i < all.Length && sh == null; i++)
+                    if (all[i] != null && all[i].shader != null && all[i].shader.name.Contains("Particle")) sh = all[i].shader;
+            }
+            if (sh == null && moteMat != null) sh = moteMat.shader;
+            if (sh == null) { Log("smoke: no particle shader found - censer smoke and breath skipped"); return; }
+            Log("smoke shader: " + sh.name);
             smokeMat = new Material(sh);
             Texture2D puff = new Texture2D(64, 64, TextureFormat.ARGB32, false);
             for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
@@ -1240,15 +1296,142 @@ public static partial class DramatisPersonae
         go.transform.SetParent(parent.transform, false);
         go.transform.rotation = Quaternion.LookRotation(Vector3.up);
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.startLifetime = 2.6f; ps.startSpeed = 0.16f; ps.startSize = 0.28f;
-        ps.startColor = new Color(0.42f, 0.52f, 0.40f, 0.30f); ps.gravityModifier = -0.035f;
+        ps.startLifetime = 1.5f; ps.startSpeed = 0.08f; ps.startSize = 0.11f;   // v316: a thin wisp off the censer, not a plume
+        ps.startColor = new Color(0.42f, 0.52f, 0.40f, 0.18f); ps.gravityModifier = -0.015f;
         ps.startRotation = UnityEngine.Random.Range(0f, 6.28f);
-        ps.simulationSpace = ParticleSystemSimulationSpace.World; ps.maxParticles = 40; ps.emissionRate = 9f;
+        ps.simulationSpace = ParticleSystemSimulationSpace.World; ps.maxParticles = 10; ps.emissionRate = 4f;
         go.GetComponent<ParticleSystemRenderer>().sharedMaterial = smokeMat;
+        TestSeen("smoke_small");
         ps.Play();
     }
     // v278: he breathes the hose's warp fumes and exhales them through the grille, in slow heavy breaths
+
+    // v303: our added parts (horns, sleeves, helms, censers, bracers...) are not always wound the same way, and the game's
+    // skin shaders draw one side only, so some faces went missing (see-through gaps). Every material we replace on a
+    // Persona gets the game's double-sided ("No Cull") variant of its shader when there is one. Off: personae/disable_nocull.txt
+    static readonly Dictionary<string, Shader> noCullFor = new Dictionary<string, Shader>();
+    static bool noCullLogged;
+    // v304: one glow-shader lookup for every Persona. Shader.Find only sees shaders the build keeps by name; when it
+    // misses, borrow any loaded material's emissive shader (No Cull or not, as asked), so no glow map is ever dropped.
+    static readonly Dictionary<string, Shader> emiCache = new Dictionary<string, Shader>();
+    static Shader PersonaEmissive(bool noCull)
+    {
+        string want = noCull ? "Mordheim/Bumped Diffuse Specular Emissive No Cull Transparent IBL" : "Mordheim/Bumped Diffuse Specular Emissive Transparent IBL";
+        Shader sh;
+        if (emiCache.TryGetValue(want, out sh)) return sh;
+        sh = Shader.Find(want);
+        if (sh == null)
+        {
+            try
+            {
+                Shader any = null;
+                foreach (Material m in Resources.FindObjectsOfTypeAll<Material>())
+                {
+                    if (m == null || m.shader == null || !m.HasProperty("_Illum") || !m.shader.name.Contains("Emissive")) continue;
+                    if (m.shader.name.Contains("No Cull") == noCull) { sh = m.shader; break; }
+                    if (any == null) any = m.shader;
+                }
+                if (sh == null) sh = any;
+            }
+            catch (Exception e) { Debug.LogError("[Personae] emissive search: " + e); }
+        }
+        if (sh == null && noCull) sh = PersonaEmissive(false);
+        if (sh != null) emiCache[want] = sh;
+        Log("glow shader (" + (noCull ? "double-sided" : "one-sided") + "): " + (sh != null ? sh.name : "NOT FOUND - glow maps skipped"));
+        return sh;
+    }
+
+    static Shader NoCullOf(Shader sh)
+    {
+        if (sh == null || sh.name.Contains("No Cull")) return null;
+        Shader res;
+        if (noCullFor.TryGetValue(sh.name, out res)) return res;
+        string n = sh.name; var cands = new List<string>();
+        if (n.EndsWith(" IBL")) cands.Add(n.Substring(0, n.Length - 4) + " No Cull IBL");
+        if (n.Contains(" Transparent")) cands.Add(n.Replace(" Transparent", " No Cull Transparent"));
+        cands.Add(n + " No Cull");
+        for (int i = 0; i < cands.Count && res == null; i++) res = Shader.Find(cands[i]);
+        if (res == null)
+        {
+            Material[] all = Resources.FindObjectsOfTypeAll<Material>();
+            for (int i = 0; i < all.Length && res == null; i++)
+                if (all[i] != null && all[i].shader != null && cands.Contains(all[i].shader.name)) res = all[i].shader;
+        }
+        noCullFor[n] = res;
+        Log("double-sided: " + n + " -> " + (res != null ? res.name : "no No Cull variant, left as is"));
+        return res;
+    }
+    static void NoCull(Material[] ms)
+    {
+        if (ms == null) return;
+        try
+        {
+            if (HasFile(PersonaDir + "disable_nocull.txt")) { if (!noCullLogged) { noCullLogged = true; Log("double-sided materials disabled by disable_nocull.txt"); } return; }
+            for (int i = 0; i < ms.Length; i++)
+            {
+                Material m = ms[i]; if (m == null || m.shader == null) continue;
+                if (!(m.name.StartsWith("boneripper_") || m.name.StartsWith("thanquol_") || m.name.StartsWith("snikch") || m.name.StartsWith("skrolk") || m.name.StartsWith("kratch"))) continue;
+                Shader nc = NoCullOf(m.shader); if (nc == null) continue;
+                m.shader = nc;
+            }
+        }
+        catch (Exception e) { Log("double-sided skipped: " + e.Message); }
+    }
     static readonly List<ParticleSystem> breathPs = new List<ParticleSystem>();
+    static readonly List<int> breathBeat = new List<int>();
+    static bool firstBoneGlowLog = true;
+    // v306: Boneripper's stretched torso. The game's skeleton cannot be lengthened, so the bind-pose mesh is: every vertex
+    // rises by dy * smoothstep(y0, y1, y), nothing at the waist, the full lift at the shoulders and above (head, harness,
+    // shoulder plates). The upper arms take up the stretch above the elbow, so every joint still bends where it should.
+    // Normals follow the local stretch. Data: boneripper/boneripper_stretch.txt "y0 y1 dy". Off: disable_stretch.txt
+    static float[] brStretch; static bool brStretchRead;
+    static bool BrStretchOn()
+    {
+        if (!brStretchRead)
+        {
+            brStretchRead = true;
+            try
+            {
+                string f = BoneDir + "boneripper_stretch.txt";
+                if (System.IO.File.Exists(f) && !HasFile(BoneDir + "disable_stretch.txt"))
+                {
+                    var ci = System.Globalization.CultureInfo.InvariantCulture;
+                    string[] p = System.IO.File.ReadAllText(f).Trim().Split(' ');
+                    float[] v = { float.Parse(p[0], ci), float.Parse(p[1], ci), float.Parse(p[2], ci) };
+                    if (v[1] > v[0] && Mathf.Abs(v[2]) < 0.5f) brStretch = v;
+                }
+            }
+            catch (Exception e) { Log("Boneripper stretch file unreadable: " + e.Message); }
+            Log(brStretch != null ? "Boneripper torso stretched by " + brStretch[2].ToString("0.00") + " between " + brStretch[0].ToString("0.00") + " and " + brStretch[1].ToString("0.00") : "Boneripper torso: not stretched");
+        }
+        return brStretch != null;
+    }
+    static float BrT(float y) { float t = Mathf.Clamp01((y - brStretch[0]) / (brStretch[1] - brStretch[0])); return t; }
+    static Vector3 BrLift(Vector3 p)
+    {
+        if (brStretch == null) return p;
+        float t = BrT(p.y); p.y += brStretch[2] * t * t * (3f - 2f * t); return p;
+    }
+    static void StretchBoneripper(Mesh m)
+    {
+        Vector3[] v = m.vertices, n = m.normals; bool hn = n != null && n.Length == v.Length;
+        float span = brStretch[1] - brStretch[0];
+        for (int i = 0; i < v.Length; i++)
+        {
+            float t = BrT(v[i].y);
+            if (hn && t > 0f && t < 1f) { float k = 1f + brStretch[2] * 6f * t * (1f - t) / span; Vector3 q = n[i]; q.y /= k; n[i] = q.normalized; }
+            v[i] = BrLift(v[i]);
+        }
+        m.vertices = v; if (hn) m.normals = n; m.RecalculateBounds();
+        TestSeen("br_stretch");
+    }
+
+    static int breathTries;
+    static System.Collections.IEnumerator BreathAgain(UnitMenuController umc)
+    {
+        yield return new WaitForSeconds(1f);
+        if (umc != null) { try { AddBreath(umc); } catch (Exception e) { Log("Boneripper breath skipped: " + e.Message); } }
+    }
     static void AddBreath(UnitMenuController umc)
     {
         if (!System.IO.File.Exists(BoneDir + "boneripper_breath.txt")) return;
@@ -1261,8 +1444,11 @@ public static partial class DramatisPersonae
         for (int i = 0; i < ss.Length; i++)
         {
             SkinnedMeshRenderer s = ss[i];
-            if (s == null || !s.name.StartsWith("ska_ogre_gear_head_01") || s.sharedMesh == null) continue;
+            if (s == null || s.sharedMesh == null) continue;
+            if (!s.name.StartsWith("ska_ogre_gear_head_01") && !s.sharedMesh.name.Contains("ska_ogre_gear_head_01")) continue;   // v297: our mesh copy may carry the name
             Transform[] bones = s.bones; Matrix4x4[] bp = s.sharedMesh.bindposes;
+            if (bones == null || bones.Length == 0) { if (breathTries == 0) Log("Boneripper breath: " + s.name + " has no bones, looking at the next helm part"); continue; }   // v337
+            Mesh bo; if ((bp == null || bp.Length == 0) && augOrig.TryGetValue(s.sharedMesh, out bo) && bo != null) bp = bo.bindposes;   // v334
             Transform best = null; int bi = -1; float bd = float.MaxValue;
             for (int b = 0; b < bones.Length && b < bp.Length; b++)
             {
@@ -1270,32 +1456,84 @@ public static partial class DramatisPersonae
                 float d = (bp[b].inverse.MultiplyPoint3x4(Vector3.zero) - pt).sqrMagnitude;
                 if (d < bd) { bd = d; best = bones[b]; bi = b; }
             }
-            if (best == null || best.Find("boneripper_breath") != null) return;
+            if (best == null)
+            {   // v334: in battle the helm's bones can still be unset when he is dressed: look again a moment later
+                int nb = 0; if (bones != null) foreach (Transform t in bones) if (t != null) nb++;
+                Log("Boneripper breath: no bone near the grille yet (" + nb + "/" + (bones != null ? bones.Length : 0) + " bones, " + (bp != null ? bp.Length : 0) + " bindposes" + (breathTries < 6 ? "), trying again" : "), given up"));
+                if (breathTries++ < 2) umc.StartCoroutine(BreathAgain(umc)); else BreathOnHead(umc);   // v337: else on his head bone
+                return;
+            }
+            if (best.Find("boneripper_breath") != null) return;
             GameObject go = new GameObject("boneripper_breath");
             go.transform.SetParent(best, false);
             go.transform.localPosition = bp[bi].MultiplyPoint3x4(pt);
             go.transform.localRotation = Quaternion.LookRotation(bp[bi].MultiplyVector(dir).normalized);
-            AddCenserSmoke(go);
-            Transform sm = go.transform.Find("boneripper_censer_smoke");
-            if (sm == null) return;
-            sm.localRotation = Quaternion.identity; sm.localPosition = Vector3.zero;
-            ParticleSystem ps = sm.GetComponent<ParticleSystem>();
-            ps.startLifetime = 1.6f; ps.startSpeed = 0.45f; ps.startSize = 0.16f; ps.gravityModifier = -0.02f;
-            ps.startColor = new Color(0.40f, 0.95f, 0.30f, 0.32f); ps.maxParticles = 60; ps.emissionRate = 0f;
-            var sh = ps.shape; sh.angle = 22f; sh.radius = 0.12f;
-            breathPs.Add(ps);
-            Log("Boneripper breath at " + best.name);
+            if (!BreathEmitter(go)) return;
+            breathTries = 0;
+            Log("Boneripper breath at " + best.name); TestSeen("br_breath");
             return;
         }
+        string names = ""; for (int i = 0; i < ss.Length; i++) if (ss[i] != null && ss[i].name.Contains("head")) names += ss[i].name + " ";
+        Log("Boneripper breath: no helm renderer found (" + names.Trim() + ")");
+        BreathOnHead(umc);   // v337
+    }
+    // v337: the breath (and the grille light) held at his snout by following his head bone: works whatever the helm's rig
+    static void BreathOnHead(UnitMenuController umc)
+    {
+        Transform head = FindDeep(umc.transform, "rig_head");
+        if (head == null) { Log("Boneripper breath: no head bone either, no breath"); return; }
+        if (head.Find("boneripper_breath") != null) return;
+        GameObject go = new GameObject("boneripper_breath");
+        go.transform.SetParent(head, false);
+        go.AddComponent<BreathFollow>().Init(head, umc.transform);
+        if (BreathEmitter(go)) { breathTries = 0; Log("Boneripper breath at rig_head (following the head)"); TestSeen("br_breath"); }
+    }
+    static bool BreathEmitter(GameObject go)
+    {
+            AddCenserSmoke(go);
+            Transform sm = go.transform.Find("boneripper_censer_smoke");
+            if (sm == null) { Log("Boneripper breath: no smoke emitter"); return false; }
+            sm.localRotation = Quaternion.identity; sm.localPosition = Vector3.zero;
+            ParticleSystem ps = sm.GetComponent<ParticleSystem>();
+            // v305: distinct heavy puffs. Each breath is a two-beat snort of dense warp fume shot out of the grille, which
+            // billows, slows and hangs before it thins away; nothing leaks out between breaths
+            ps.startLifetime = 1.8f; ps.startSpeed = 1.2f; ps.startSize = 0.13f; ps.gravityModifier = 0f;   // v333: v316's were too faint to see: clear, dense puffs (still no plume)
+            ps.startColor = new Color(0.50f, 0.95f, 0.36f, 0.32f); ps.maxParticles = 300; ps.startRotation = UnityEngine.Random.Range(0f, 6.28f); ps.emissionRate = 0f;
+            var sh = ps.shape; sh.angle = 24f; sh.radius = 0.06f;   // v338: wispy fanned puffs, not one solid ball
+            try
+            {
+                var lv = ps.limitVelocityOverLifetime; lv.enabled = true; lv.limit = new ParticleSystem.MinMaxCurve(0.22f); lv.dampen = 0.14f;
+                var so = ps.sizeOverLifetime; so.enabled = true;
+                so.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.3f, 1.4f), new Keyframe(1f, 2.4f)));
+                var co = ps.colorOverLifetime; co.enabled = true;
+                Gradient gr = new Gradient();
+                gr.SetKeys(new[] { new GradientColorKey(new Color(0.75f, 1f, 0.55f), 0f), new GradientColorKey(new Color(0.40f, 0.70f, 0.30f), 1f) },
+                           new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.05f), new GradientAlphaKey(0.5f, 0.45f), new GradientAlphaKey(0f, 1f) });
+                co.color = new ParticleSystem.MinMaxGradient(gr);
+            }
+            catch (Exception e) { Log("Boneripper breath: puff shaping unavailable (" + e.Message + ")"); }
+            breathPs.Add(ps); breathBeat.Add(-1);
+            try
+            {   // v334: the warpstone vapour behind the grille glows out through the bars
+                GameObject lg = new GameObject("boneripper_grille_glow"); lg.transform.SetParent(go.transform, false);
+                lg.transform.localPosition = new Vector3(0f, 0f, -0.08f);
+                Light gl = lg.AddComponent<Light>(); gl.type = LightType.Point; gl.color = new Color(0.35f, 1f, 0.25f); gl.range = 0.75f; gl.intensity = 2.6f; gl.shadows = LightShadows.None;
+                warpLights.Add(gl);
+            }
+            catch (Exception e) { Log("Boneripper grille glow skipped: " + e.Message); }
+        return true;
     }
     static void FlickerWarpLights()
     {
         for (int i = breathPs.Count - 1; i >= 0; i--)
         {
             ParticleSystem bps = breathPs[i];
-            if (bps == null) { breathPs.RemoveAt(i); continue; }
-            float ph = Mathf.Repeat(Time.time / 3.4f + i * 0.37f, 1f);          // a slow breath: out for a second, then in
-            bps.emissionRate = ph < 0.32f ? 26f * Mathf.Sin(ph / 0.32f * Mathf.PI) : 0f;
+            if (bps == null) { breathPs.RemoveAt(i); if (i < breathBeat.Count) breathBeat.RemoveAt(i); continue; }
+            // v305: a breath every 3.4 s, out in two hard beats (a snort) then still while he draws the fumes back in
+            float cyc = Time.time / 3.4f + i * 0.37f; int n = Mathf.FloorToInt(cyc); float ph = cyc - n;
+            int beat = ph < 0.06f ? 0 : ph < 0.16f ? -1 : ph < 0.22f ? 1 : -1;
+            int key = beat < 0 ? -1 : n * 2 + beat;
+            if (i < breathBeat.Count && key >= 0 && breathBeat[i] != key) { breathBeat[i] = key; bps.Emit(beat == 0 ? 22 : 14); TestSeen("br_puff"); }
         }
         if (warpLights.Count == 0) return;
         float t = Time.time;
@@ -1406,7 +1644,7 @@ public static partial class DramatisPersonae
         if (c.HasProperty("_Color")) c.SetColor("_Color", Color.white);
         if (glow)
         {
-            Shader em = Shader.Find("Mordheim/Bumped Diffuse Specular Emissive No Cull Transparent IBL");
+            Shader em = PersonaEmissive(true);
             if (em != null) c.shader = em;
             Texture2D g = SkrTex(stem + "_glow.png", false);
             if (c.HasProperty("_Illum")) c.SetTexture("_Illum", g != null ? g : Black());
@@ -1521,7 +1759,7 @@ public static partial class DramatisPersonae
                             if ((!skrStemMat.TryGetValue(stem, out c) || c == null) && baseMat != null) { c = SkrMat(baseMat, "skrolk_" + st, st, glow); skrStemMat[stem] = c; }
                             mats[k] = c;
                         }
-                        if (mats[0] != null) s.sharedMaterials = mats;
+                        if (mats[0] != null) { NoCull(mats); s.sharedMaterials = mats; }
                     }
                     s.enabled = true;
                     parts++; if (!seen.Contains(pb)) seen.Add(pb);
@@ -1559,7 +1797,7 @@ public static partial class DramatisPersonae
                         }
                         ms[i] = c; changed = true; skins++;
                     }
-                    if (changed) r.sharedMaterials = ms;
+                    if (changed) { NoCull(ms); r.sharedMaterials = ms; }
                 }
             }
             catch (Exception e) { Log("Skrolk skin failed: " + e); }
@@ -2368,10 +2606,10 @@ public static partial class DramatisPersonae
         return new List<RuneMark>();
     }
 
-    // ---- v45: the Whirl of Weeping Blades grants mastered Web of Steel, Onslaught and
-    // Art of Silent Death in battle, on top of his learned skills (never written to the save).
+    // ---- v45: the Whirl of Weeping Blades grants mastered Web of Steel and Onslaught in battle, on top of his learned
+    // skills (never written to the save). v320: Art of Silent Death lives in Deathmaster's Art (its +10 folded in).
     static readonly int[] SNIKCH_GRANTED_ACTIVE = { 65, 560 };   // web_of_steel_mstr, onslaught_mstr
-    static readonly int[] SNIKCH_GRANTED_PASSIVE = { 97 };       // art_of_silent_death_mstr
+    static readonly int[] SNIKCH_GRANTED_PASSIVE = { };          // v320: art_of_silent_death_mstr (97) folded into Deathmaster's Art
     public static void GrantSnikchSkills(UnitController uc)
     {
         try
@@ -2392,8 +2630,8 @@ public static partial class DramatisPersonae
             }
             // a learned normal-quality copy would double up: drop it, the mastered one replaces it
             u.ActiveSkills.RemoveAll(x => B((int)x.Id) == 64 || B((int)x.Id) == 559);
-            u.PassiveSkills.RemoveAll(x => B((int)x.Id) == 96);
-            if (added > 0) { u.UpdateAttributes(); Log("Deathmaster's blades: granted " + added + " mastered skills (Web of Steel, Onslaught, Art of Silent Death)"); CLog(CN(u) + ": " + SkN(1710, "Deathmaster's Art") + ". Web of Steel, Onslaught and the Art of Silent Death, all mastered.", u); }
+            u.PassiveSkills.RemoveAll(x => B((int)x.Id) == 96 || B((int)x.Id) == 97);
+            if (added > 0) { u.UpdateAttributes(); Log("Deathmaster's blades: granted " + added + " mastered skills (Web of Steel, Onslaught)"); CLog(CN(u) + ": " + ItN(1700, "Whirl of Weeping Blades") + ". Web of Steel and Onslaught, both mastered.", u); }
         }
         catch (Exception e) { Debug.LogError("[Personae] grant skills: " + e); }
     }
@@ -2484,6 +2722,7 @@ public static partial class DramatisPersonae
         Skitterleap(uc);
         try { NurgleSpellLands(uc); } catch (Exception e) { Debug.LogError("[Personae] nurgle hit fx: " + e); }   // v124
         try { SpellVoiceLands(uc); } catch (Exception e) { Debug.LogError("[Personae] spell voice land: " + e); }   // v251
+        try { ThirteenLands(uc); } catch (Exception e) { ShadeError(e); }   // v312
         try { CastPoseLands(uc); } catch { }   // v277
         try
         {
@@ -2688,5 +2927,19 @@ public static partial class DramatisPersonae
             FleshyRegen(u);
         }
         catch (Exception ex) { Debug.LogError("[Personae] skrolk turn start failed: " + ex); }
+    }
+}
+
+// v337: keeps Boneripper's breath at his grille, out in front of his head bone, facing where he faces and a little down
+public class BreathFollow : MonoBehaviour
+{
+    Transform head, body;
+    public void Init(Transform h, Transform b) { head = h; body = b; }
+    void LateUpdate()
+    {
+        if (head == null || body == null) return;
+        Vector3 f = body.forward; f.y = 0f; if (f.sqrMagnitude < 1e-4f) f = Vector3.forward; f.Normalize();
+        transform.position = head.position + f * 0.34f - Vector3.up * 0.04f;
+        transform.rotation = Quaternion.LookRotation((f - Vector3.up * 0.25f).normalized);
     }
 }

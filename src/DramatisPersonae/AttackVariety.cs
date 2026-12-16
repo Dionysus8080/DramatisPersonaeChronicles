@@ -88,7 +88,8 @@ public static partial class DramatisPersonae
     static void AttackVarietyLaunch(UnitController uc)
     {
         if (avFailed || uc == null || uc.unit == null || uc.seqData.action != 19) return;
-        if (!IsPersona(uc.unit) || (int)uc.unit.Id == 154) return;   // Kratch fights on his own rifle controller
+        if ((int)uc.unit.Id == 154) return;   // Kratch fights on his own rifle controller
+        if (!IsPersona(uc.unit) && !CoreOn("melee_variety_all.txt")) return;   // v308: every warrior, a Core option
         if (HasFile(PersonaDir + "disable_attack_variety.txt")) return;
         try
         {

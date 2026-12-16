@@ -73,8 +73,7 @@ public static partial class DramatisPersonae
                     { snEmissive = m.shader; Log("Snikch look: emissive shader " + m.shader.name); return snEmissive; }
         }
         catch (Exception e) { Debug.LogError("[Personae] Snikch emissive search: " + e); }
-        snEmissive = Shader.Find("Mordheim/Bumped Diffuse Specular Emissive Transparent IBL");
-        if (snEmissive == null) snEmissive = Shader.Find("Mordheim/Bumped Diffuse Specular Emissive No Cull Transparent IBL");
+        snEmissive = PersonaEmissive(false);
         Log("Snikch look: emissive shader " + (snEmissive != null ? snEmissive.name + " (Shader.Find)" : "not found - bracer runes without glow"));
         return snEmissive;
     }

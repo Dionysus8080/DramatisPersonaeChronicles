@@ -63,8 +63,9 @@ public static partial class DramatisPersonae
                 {
                     string[] p = raw.Split('|'); if (p.Length < 3) continue;
                     TestItem t = tests.Find(x => x.id == p[0].Trim()); if (t == null) continue;
-                    string st = p[1].Trim(); t.status = st == "PASS" ? 1 : st == "FAIL" ? 2 : 0;
+                    string st = p[1].Trim(); t.status = st == "PASS" ? 1 : st == "FAIL" ? 2 : st == "AUTO" ? 3 : 0;
                     int n; if (int.TryParse(p[2].Trim().Split(' ')[0], out n)) t.seen = n;
+                    if (t.status == 0 && t.seen > 0) t.status = 3;   // v326: an older FIRED counts as passed by itself
                 }
             Log("test list: " + tests.Count + " tests");
         }
@@ -77,7 +78,7 @@ public static partial class DramatisPersonae
         {
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("# id | result | times fired | test   (written by the game; send this file back after testing)");
-            foreach (TestItem t in tests) sb.AppendLine(t.id + " | " + (t.status == 1 ? "PASS" : t.status == 2 ? "FAIL" : t.seen > 0 ? "FIRED" : "OPEN") + " | " + t.seen + " | " + t.group + ": " + t.text);
+            foreach (TestItem t in tests) sb.AppendLine(t.id + " | " + (t.status == 1 ? "PASS" : t.status == 2 ? "FAIL" : t.status == 3 ? "AUTO" : "OPEN") + " | " + t.seen + " | " + t.group + ": " + t.text);
             System.IO.File.WriteAllText(DPRoot + "test_results.txt", sb.ToString());
         }
         catch (Exception e) { Log("test results not written: " + e.Message); }
@@ -85,7 +86,8 @@ public static partial class DramatisPersonae
     static void TestHit(TestItem t)
     {
         t.seen++;
-        if (t.seen == 1 || t.status == 0) { toast = "Test fired: " + t.group + ": " + Short(t.text) + "   (F9 to mark it)"; toastUntil = Time.realtimeSinceStartup + 5f; }
+        // v326: a test whose check fires passes by itself and leaves the open list (F9: click it to mark FAIL if it looked wrong)
+        if (t.status == 0) { t.status = 3; testRecent.Insert(0, t); if (testRecent.Count > 4) testRecent.RemoveAt(4); toast = "Passed by itself: " + t.group + ": " + Short(t.text) + "   (F9 to undo)"; toastUntil = Time.realtimeSinceStartup + 4f; }
         TestSave();
     }
     static string Short(string s) { int i = s.IndexOf(':'); string h = i > 0 && i < 40 ? s.Substring(0, i) : s; return h.Length > 70 ? h.Substring(0, 70) + "..." : h; }
@@ -118,7 +120,7 @@ public static partial class DramatisPersonae
         if (cur == null || cur.unit == null) return;
         if (cur != tbTurnUnit) { tbTurnUnit = cur; tbTurnSince = Time.realtimeSinceStartup; tbHeld = false; TestFoesFresh(mm); }
         // the first time it is your turn: foes are made durable and brought over
-        if (!tbGathered && cur.IsPlayed()) { tbGathered = true; TestFoesFresh(mm); TestGather(mm); }
+        if (!tbGathered && cur.IsPlayed()) { tbGathered = true; TestFoesFresh(mm); if (!FoesAlreadyNear(mm, cur)) TestGather(mm); }
         if (tbFree) TestRefill(mm);
         if (tbMine) TestMend(mm);
         // v272: a played unit standing in a gathered foe's melee circle is engaged
@@ -195,13 +197,15 @@ public static partial class DramatisPersonae
             if (a == null || !a.IsPlayed()) { List<UnitController> mine = mm.GetMyAliveUnits(); a = mine != null && mine.Count > 0 ? mine[0] : null; }
             if (a == null) return;
             Vector3 c = a.transform.position; int placed = 0, i = 0;
+            // v329: only a half-ring in front of him (it was a full ring: with a dozen foes their melee circles walled him in)
+            Vector3 fw = a.transform.forward; fw.y = 0f; float baseAng = fw.sqrMagnitude > 0.01f ? Mathf.Atan2(fw.z, fw.x) : 0f;
             foreach (UnitController f in mm.GetAllAliveUnits())
             {
                 if (f == null || f.unit == null || f.IsPlayed() || f.unit.Status == UnitStateId.OUT_OF_ACTION) continue;
                 bool ok = false;
                 for (int tries = 0; tries < 24 && !ok; tries++, i++)
                 {
-                    float ang = i * 0.9f, r = 4f + (i % 4) * 1.6f;
+                    float ang = baseAng + ((i % 9) - 4) * 0.38f, r = 4f + ((i / 9) % 4) * 1.8f;
                     Vector3 p = c + new Vector3(Mathf.Cos(ang) * r, 1.5f, Mathf.Sin(ang) * r);
                     if (!SnapGround(ref p) || Mathf.Abs(p.y - c.y) > 2.5f || !mm.IsOnNavmesh(p) || Occupied(mm, f, p)) continue;
                     Vector3 d = c - p; d.y = 0f;
@@ -220,6 +224,19 @@ public static partial class DramatisPersonae
             }
         }
         catch (Exception e) { Debug.LogError("[Personae] test gather: " + e); }
+    }
+    // v329: a test battle loaded from a save already has its foes gathered: then they are not brought in a second time
+    static bool FoesAlreadyNear(MissionManager mm, UnitController a)
+    {
+        try
+        {
+            int near = 0;
+            foreach (UnitController f in mm.GetAllAliveUnits())
+                if (f != null && f.unit != null && !f.IsPlayed() && f.unit.Status != UnitStateId.OUT_OF_ACTION && (f.transform.position - a.transform.position).sqrMagnitude < 14f * 14f) near++;
+            if (near >= 3) { Log("TEST BATTLE: " + near + " foes already near " + a.unit.Name + " (a loaded battle?), not brought again (F10 still does)"); TestSeen("key:gather_skipped"); return true; }
+        }
+        catch (Exception e) { Log("foes near: " + e.Message); }
+        return false;
     }
     // SpellCasting.Enter (hook 71): your spells land; on request the next one slips
     public static bool TestSpellRoll(bool roll, UnitController caster)
@@ -256,13 +273,13 @@ public static partial class DramatisPersonae
             float w = Mathf.Min(560f, SW * 0.45f), h = SH - 90;
             panelScreen = new Rect(10 * sc, 60 * sc, w * sc, h * sc);   // v264: where the panel sits, in screen pixels
             // v260: a solid backing (the see-through box let the sheet underneath bleed into the list)
-            if (tsBack == null) { tsBack = new Texture2D(1, 1); tsBack.SetPixel(0, 0, new Color(0.05f, 0.05f, 0.06f, 0.96f)); tsBack.Apply(); }
+            if (tsBack == null) { tsBack = new Texture2D(1, 1); tsBack.SetPixel(0, 0, new Color(0.05f, 0.05f, 0.06f, 1f)); tsBack.Apply(); }
             GUI.DrawTexture(new Rect(10, 60, w, h), tsBack);
             GUILayout.BeginArea(new Rect(20, 66, w - 20, h - 12));
             if (tests == null) { GUILayout.Label("No test list (developer edition only). F9 closes.", tsHead); GUILayout.EndArea(); return; }
             int open = 0, fired = 0, pass = 0, fail = 0;
-            foreach (TestItem t in tests) { if (t.status == 1) pass++; else if (t.status == 2) fail++; else if (t.seen > 0) fired++; else open++; }
-            GUILayout.Label("Open tests   <color=#ffcc5f>" + fired + " fired, have a look</color> · " + open + " open · <color=#7fdc6a>" + pass + " passed</color> · <color=#ff6a5a>" + fail + " failed</color>   (F9 closes)", tsHead);
+            foreach (TestItem t in tests) { if (t.status == 1) pass++; else if (t.status == 2) fail++; else if (t.status == 3) fired++; else open++; }
+            GUILayout.Label("Open tests   " + open + " open · <color=#7fdc6a>" + (pass + fired) + " passed</color> (" + fired + " by themselves) · <color=#ff6a5a>" + fail + " failed</color>   (F9 closes)", tsHead);
             if (TestBattle && InBattle())
             {
                 GUILayout.BeginHorizontal();
@@ -303,15 +320,34 @@ public static partial class DramatisPersonae
             // v265: everything about this session in one file, to send in one go
             if (GUILayout.Button("Write session report now (also written when the game closes)")) { WriteSessionReport("from the F9 panel"); toast = "Session report saved: StreamingAssets\\DramatisPersonae\\session_report.txt"; toastUntil = Time.realtimeSinceStartup + 4f; }
             testHidePassed = GUILayout.Toggle(testHidePassed, " Hide passed");
-            GUILayout.Label("Click a test to mark it: PASS, then FAIL, then open again.", tsItem);
+            // v326: one short line per test; click it to read the whole check and mark it. Tests whose check fires pass by
+            // themselves and leave the list (the latest few stay named here, click one to undo).
+            if (testHidePassed && testRecent.Count > 0)
+            {
+                GUILayout.Label("<color=#7fdc6a>Passed by themselves just now</color> (click if it looked wrong):", tsItem);
+                foreach (TestItem t in testRecent.ToArray())
+                    if (GUILayout.Button("<color=#7fdc6a>AUTO</color>   " + t.group + ": " + Head(t.text), tsItem)) { testRecent.Remove(t); t.status = 0; testOpenId = t.id; testHidePassed = true; TestSave(); }
+            }
+            GUILayout.Label("Click a test to read it and mark PASS or FAIL.", tsItem);
             testScroll = GUILayout.BeginScrollView(testScroll);
             string grp = null;
+            for (int pass2 = 0; pass2 < 2; pass2++)   // failed ones first, then the rest in list order
             foreach (TestItem t in tests)
             {
-                if (testHidePassed && t.status == 1) continue;
+                if ((pass2 == 0) != (t.status == 2)) continue;
+                if (testHidePassed && (t.status == 1 || t.status == 3)) continue;
                 if (t.group != grp) { grp = t.group; GUILayout.Label(grp, tsHead); }
-                string tag = t.status == 1 ? "<color=#7fdc6a>PASS</color>" : t.status == 2 ? "<color=#ff6a5a>FAIL</color>" : t.seen > 0 ? "<color=#ffcc5f>FIRED x" + t.seen + "</color>" : "<color=#aaaaaa>open</color>";
-                if (GUILayout.Button(tag + "   " + t.text, tsItem)) { t.status = (t.status + 1) % 3; TestSave(); }
+                string tag = t.status == 1 ? "<color=#7fdc6a>PASS</color>" : t.status == 2 ? "<color=#ff6a5a>FAIL</color>" : t.status == 3 ? "<color=#7fdc6a>AUTO</color>" : "<color=#aaaaaa>open</color>";
+                bool isOpen = testOpenId == t.id;
+                if (GUILayout.Button((isOpen ? "v " : "> ") + tag + "   " + (isOpen ? t.text : Head(t.text)), tsItem)) testOpenId = isOpen ? null : t.id;
+                if (isOpen)
+                {
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("<color=#7fdc6a>PASS</color>")) { t.status = 1; testOpenId = null; testRecent.Remove(t); TestSave(); }
+                    if (GUILayout.Button("<color=#ff6a5a>FAIL</color>")) { t.status = 2; testOpenId = null; testRecent.Remove(t); TestSave(); }
+                    if (GUILayout.Button("Open")) { t.status = 0; testRecent.Remove(t); TestSave(); }
+                    GUILayout.EndHorizontal();
+                }
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();
@@ -320,6 +356,9 @@ public static partial class DramatisPersonae
         finally { GUI.matrix = Matrix4x4.identity; }
     }
     static bool tsFailed; static float reviveArmedUntil, freshArmedUntil;
+    static string testOpenId; static List<TestItem> testRecent = new List<TestItem>();
+    // v330: the opening words of the check, cut at a word (the part before the first colon alone was often just "Same" or "Sheet")
+    static string Head(string s) { if (s.Length <= 95) return s; int cut = s.LastIndexOf(' ', 95); if (cut < 50) cut = 95; return s.Substring(0, cut).TrimEnd(',', ';', ':', ' ') + "..."; }
 
     // v264: the panel is drawn with Unity's immediate GUI, which does not stop the game's own buttons (or its camera and
     // battle input) from taking the same click. While the mouse is over the open panel, and only then, the game's button

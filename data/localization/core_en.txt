@@ -1,0 +1,21 @@
+{
+ "chr_dfoe_default": "their captain",
+ "chr_dleader_default_1": "Cut down the {0} who led the enemy, and watched the rest of them lose their nerve.",
+ "chr_dleader_default_2": "Brought the enemy's {0} to the dirt. A warband without its head is only a mob.",
+ "chr_dleader_default_3": "Went for the {0} leading them and did not stop until the work was done. The others remember whose blood it was.",
+ "chr_dbeast_default_1": "Brought down the {0}. The thing fell like a wall and shook the street.",
+ "chr_dbeast_default_2": "Stood before the {0}, a brute that could have torn a man in half, and was the one still standing after.",
+ "chr_dbeast_default_3": "Felled the {0}. The warband will be telling it around the fire for a long while, and it will grow with every telling.",
+ "chr_dgiant_default_1": "Bested the {0}, a killer with far more years of blood behind them. Seasoned killers die like anyone else.",
+ "chr_dgiant_default_2": "Took down the {0}, who had no business losing to the likes of them. The City does not care who should win.",
+ "chr_dgiant_default_3": "Put the veteran {0} out of the fight. Rank and scars counted for nothing in that alley.",
+ "chr_dhaul_default_1": "A red day: {0} of the enemy went down by their hand before it was over.",
+ "chr_dhaul_default_2": "Left {0} enemies in the mud in a single fight, and came home hungry for more.",
+ "chr_dhaul_default_3": "{0} foes fell to them in one day's work. The ruins drank well.",
+ "chr_dcheat_default_1": "Fell in the fight and was given up for dead, then got up again without a lasting mark. The City was not ready for them yet.",
+ "chr_dcheat_default_2": "Was dragged off the field for dead and walked back into camp the next morning, whole. Some call it luck.",
+ "chr_dcheat_default_3": "Went down hard and should have stayed down. Instead they were back on their feet before the fires were out, with nothing to show for it.",
+ "chr_dcomeback_default_1": "Fought on with the {0} still on them, and made the enemy pay for every step.",
+ "chr_dcomeback_default_2": "The {0} slowed them for a while. Not in this fight: they put an enemy down and did not look back.",
+ "chr_dcomeback_default_3": "Carried the {0} into battle like a grudge, and settled part of it in blood."
+}

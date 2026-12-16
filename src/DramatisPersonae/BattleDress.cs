@@ -47,6 +47,9 @@ public static partial class DramatisPersonae
         // v277: Thanquol and Skrolk for their casting poses
         if ((IsThanquol(u) || IsSkrolk(u)) && CastPoseOn(u))
         { try { CastDeopt(uc); } catch (Exception e) { cpOff.Add(CpKey(u)); Debug.LogError("[Personae] cast pose rig: " + e); } }
+        // v307: Boneripper's real bones for his lower arms, made posable here too, never mid-turn
+        if (IsBoneripper(u) && !brBonesOff)
+        { try { BrEnsureBones(uc, true); } catch (Exception e) { brBonesOff = true; Debug.LogError("[Personae] Boneripper bones: " + e); } }
         try { if (uc.animator != null) uc.animator.Rebind(); } catch (Exception) { }
         uc.MissionInitPostProcess();
         Log("battle dress: " + u.Name + " kept " + smc.smRenderers.Count + " part(s) unmerged, dropped " + dropped + " far LOD(s)");

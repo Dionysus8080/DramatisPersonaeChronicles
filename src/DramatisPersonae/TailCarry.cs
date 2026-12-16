@@ -46,7 +46,7 @@ public static partial class DramatisPersonae
             tcFor = uc.GetInstanceID(); tcIdleFrames = 0; tcOutSet = false;
             if (tcLogs++ < 12) Log("tail carry: ready (" + uc.unit.Name + ")");
         }
-        if (stabTail == uc || saUnit == uc) { tcOutSet = false; return; }   // Shadow Stab poses the tail itself
+        if (stabTail == uc || saUnit == uc || zsUnit == uc) { tcOutSet = false; return; }   // Shadow Stab poses the tail itself
         // v134: his speed reads ~0.07 standing still, right on the old 0.05 line: the carry flicked on and off (the tail
         // blade jumped about). Moving now needs a real walk, with hysteresis
         tcMoving = tcMoving ? speed > 0.15f : speed > 0.30f;

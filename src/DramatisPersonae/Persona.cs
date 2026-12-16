@@ -33,7 +33,7 @@ public static partial class DramatisPersonae
     static readonly Dictionary<int, PersonaDef> PERSONAE = new Dictionary<int, PersonaDef>
     {
         { 150, new PersonaDef("snikch", new[] { 1700, 1701, 1710, 1711 }, new[] { 1700, 1701, 1702 }, new[] { 2, 0, 1 }) },
-        { 151, new PersonaDef("thanquol", new[] { 1702, 1703, 1704, 1705, 1706, 1707, 1708, 1709 }, new[] { 1703 }, new[] { 2 }) },
+        { 151, new PersonaDef("thanquol", new[] { 1702, 1704, 1705, 1707, 1708, 1709 }, new[] { 1703 }, new[] { 2 }) },
         { 152, new PersonaDef("boneripper", new[] { 1712, 1713, 1714, 1715, 1742 }, new[] { 1704, 1705, 1713 }, new[] { 1, 0, 2 }) },
         { 153, new PersonaDef("skrolk", new[] { 1716, 1731, 1743, 1717, 1718, 1727, 1728, 1729, 1730 }, new[] { 1706, 1707, 1708, 1709 }, new[] { 2, 6, 1, 0 }) },
         { 154, new PersonaDef("kratch", new[] { 1737, 1738, 1739, 1740, 1741 }, new[] { 1710, 1711, 1712 }, new[] { 2, 1, 0 }) },
@@ -41,8 +41,10 @@ public static partial class DramatisPersonae
     // v242: skills a Persona may never hold. v248: empty: Thanquol's Side Step ban became his own Slave Shield (own spin).
     static readonly Dictionary<int, int[]> PERSONA_BANNED = new Dictionary<int, int[]>
     {
+        { 150, new[] { 96, 97 } },       // v320: Art of Silent Death is part of Deathmaster's Art (no learning it twice)
+        { 151, new[] { 1703, 1706 } },      // v312: Scorch and Vermintide retired (their burn and swarm live on in Warp Lightning Storm and the Dust Cloud)
     };
-    static bool Banned(int cls, int skill) { int[] b; return PERSONA_BANNED.TryGetValue(cls, out b) && Array.IndexOf(b, skill) >= 0; }
+    static bool Banned(int cls, int skill) { int[] b; return PERSONA_BANNED.TryGetValue(cls, out b) && Array.IndexOf(b, B(skill)) >= 0; }
     static bool StripBanned(int cls, List<SkillId> l) { return l != null && l.RemoveAll(x => Banned(cls, (int)x)) > 0; }
     // v243: vanilla spells a Persona casts in his own way: learned (mastered) as the vanilla spell, they become his own
     // spell at his tier. Same spell points, so nothing is refunded or overspent.

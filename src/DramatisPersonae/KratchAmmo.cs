@@ -18,13 +18,14 @@ public static partial class DramatisPersonae
     static string AmmoKey(UnitSave us) { return us == null || us.stats == null ? "" : us.stats.id + "|" + (us.stats.overrideName ?? "") + "|" + (us.stats.name ?? ""); }
 
     // from KratchActivate: a Warpfire Shot or Overcharged Round by the player's own Kratch
-    static void CountAmmo(UnitController owner)
+    static int CountAmmo(UnitController owner)
     {
-        if (owner == null || !owner.IsPlayed()) return;
+        if (owner == null || !owner.IsPlayed()) return 0;
         int m = PandoraSingleton<MissionManager>.Instance.GetInstanceID();
         if (m != ammoMission) { ammoMission = m; ammoShots.Clear(); }
         string k = AmmoKey(owner.unit.UnitSave); int n; ammoShots.TryGetValue(k, out n); ammoShots[k] = ++n;
         Log(owner.unit.Name + ": warpstone round " + n + " this battle");
+        return n;
     }
 
     static int ChestCount(Chest c, int id)
@@ -55,13 +56,16 @@ public static partial class DramatisPersonae
         {
             ammoBills.Clear();
             Dictionary<string, int> counted = new Dictionary<string, int>(ammoShots); ammoShots.Clear(); ammoMission = 0;
-            if (counted.Count == 0 || endData == null || endData.units == null) return;
+            if (counted.Count == 0) { Log("ammo: no warpstone rounds fired this battle, nothing to pay"); return; }
+            if (endData == null || endData.units == null) { Log("ammo: " + counted.Count + " shooter(s) counted but no end-of-battle units, bill skipped"); return; }
+            int billed = 0;
             foreach (MissionEndUnitSave eu in endData.units)
             {
                 int shots;
                 if (eu == null || !eu.isPlayed || !counted.TryGetValue(AmmoKey(eu.unitSave), out shots) || shots <= 0) continue;
-                ammoBills[AmmoKey(eu.unitSave)] = AmmoBill(shots);
+                ammoBills[AmmoKey(eu.unitSave)] = AmmoBill(shots); billed++;
             }
+            if (billed < counted.Count) Log("ammo: " + (counted.Count - billed) + " shooter(s) counted but not found among the returning units (" + string.Join(", ", new List<string>(counted.Keys).ToArray()) + ")");
         }
         catch (Exception e) { Debug.LogError("[Personae] ammo bill failed: " + e); }
     }
@@ -69,6 +73,7 @@ public static partial class DramatisPersonae
     {
             WarbandChest chest = PandoraSingleton<HideoutManager>.Instance.WarbandChest;
             int owed = shots;
+            int had = ChestCount(chest, WYRD_FRAGMENT), hadS = ChestCount(chest, WYRD_SHARD), hadC = ChestCount(chest, WYRD_CLUSTER), hadG = chest.GetGold();
             int frags = ChestTake(chest, WYRD_FRAGMENT, owed); owed -= frags;
             int shards = 0, clusters = 0, change = 0;
             while (owed > 0 && ChestTake(chest, WYRD_SHARD, 1) == 1) { shards++; int use = Math.Min(owed, SHARD_FRAGMENTS); owed -= use; change += SHARD_FRAGMENTS - use; }
@@ -87,7 +92,10 @@ public static partial class DramatisPersonae
             string body = loc.GetStringById(gold > 0 ? "kratch_ammo_desc_gold" : (paid.Count == 0 ? "kratch_ammo_desc_free" : "kratch_ammo_desc"));
             string bill = "<color=#ffcc5fff>" + loc.GetStringById("kratch_ammo_shots", shots.ToString()) + "</color>\n"
                      + (paid.Count > 0 ? string.Join("\n", paid.ToArray()) + "\n" : "") + "\n" + body;
-            Log("ammo: " + shots + " shots, paid " + frags + " fragments, " + shards + " shards, " + clusters + " clusters, change " + change + ", gold " + gold);
+            Log("ammo: " + shots + " shots, paid " + frags + " fragments, " + shards + " shards, " + clusters + " clusters, change " + change + ", gold " + gold
+                + "; stash fragments " + had + " -> " + ChestCount(chest, WYRD_FRAGMENT) + ", shards " + hadS + " -> " + ChestCount(chest, WYRD_SHARD)
+                + ", clusters " + hadC + " -> " + ChestCount(chest, WYRD_CLUSTER) + ", gold " + hadG + " -> " + chest.GetGold());
+            TestSeen("kratch_bill");
             return bill;
     }
 
@@ -102,6 +110,7 @@ public static partial class DramatisPersonae
             ConfirmationPopupView pop = PandoraSingleton<HideoutManager>.Instance.messagePopup;
             pop.ShowLocalized(PandoraSingleton<LocalizationManager>.Instance.GetStringById("kratch_ammo_title"), text, null);
             pop.HideCancelButton();
+            Log("ammo: bill shown on " + unit.Name + "'s slide"); TestSeen("kratch_bill_shown");
         }
         catch (Exception e) { Debug.LogError("[Personae] Kratch ammo popup failed: " + e); }
     }

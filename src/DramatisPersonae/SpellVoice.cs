@@ -24,7 +24,7 @@ public static partial class DramatisPersonae
                             landFx = "fx_skill_warp_wave_01", landBed = VoiceBed.Chitter, land = new[] { "sfx_skill_warp_wave_01" } },        // the Plague burst
         new SpellVoiceDef { id = 1707, castFx = "fx_spell_warp_overcharge_effect_01", castBed = VoiceBed.Toll, cast = new[] { "sfx_spell_warp_overcharge_charge_01" },
                             landBed = VoiceBed.Thunder, land = new[] { "sfx_spell_warp_overcharge_impact_01" } },                            // Crack's Call
-        new SpellVoiceDef { id = 1708, castFx = "fx_spell_gaze_of_the_horned_rat_effect_02", castBed = VoiceBed.Toll, cast = new[] { "sfx_spell_of_doom_charge_01" },
+        new SpellVoiceDef { id = 1708, castBed = VoiceBed.Toll, cast = new[] { "sfx_spell_of_doom_charge_01" },
                             landBed = VoiceBed.Thunder, land = new[] { "sfx_spell_of_doom_impact_01" } },                                    // the Dreaded Thirteenth
         new SpellVoiceDef { id = 1709, castBed = VoiceBed.Crackle, landBed = VoiceBed.Crackle },                                             // Skitterleap
         new SpellVoiceDef { id = 1744, castFx = "fx_spell_warp_accretion_charge_02", castBed = VoiceBed.Crackle, cast = new[] { "sfx_spell_warp_lightning_launch_01" },
@@ -37,7 +37,7 @@ public static partial class DramatisPersonae
         new SpellVoiceDef { id = 1754, castBed = VoiceBed.Chitter, cast = new[] { "sfx_spell_bless_with_filth_launch_01" } },               // Warpfilth Anointing
         new SpellVoiceDef { id = 1757, castBed = VoiceBed.Chitter, cast = new[] { "sfx_spell_enshrouding_mist_charge_01" } },               // Shroud of the Horned Rat
         new SpellVoiceDef { id = 1760, castFx = "fx_wyrdstone_effect_launch_01", castBed = VoiceBed.Crackle, cast = new[] { "sfx_spell_warp_lightning_launch_01" },
-                            landFx = "fx_wyrdstone_acid_effect_launch_01", landBed = VoiceBed.Crackle, land = new[] { "sfx_skill_warp_globe_impact_01" } },   // Warpstone Dust Cloud
+                            landFx = "fx_wyrdstone_acid_effect_launch_01", landBed = VoiceBed.Chitter, land = new[] { "sfx_skill_warp_globe_impact_01" } },   // Warpstone Dust Cloud (v312: the swarm runs in the dust)
     };
 
     static SpellVoiceDef SpellVoiceFor(int skillId)

@@ -3,6 +3,8 @@
 // The sweep: brass lenses ratchet and the warpstone whines up, a green beam from his eye sweeps left to right and
 // back while his head follows it, and every foe the roll finds within his full sight range glows green for a moment.
 // kratch/disable_gloomsight.txt turns it off.
+// v319: Snikch's Shadow-Wrapped carries the same free roll (SWEEP_SKILLS, The Assassin's Instincts): quiet, no beam,
+// the foes found glow faintly blood-red. snikch/disable_instincts.txt turns it off.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,11 +12,12 @@ using UnityEngine;
 public static partial class DramatisPersonae
 {
     const int WARP_LENS = 1712;
-    static int gsItem; static SweepDef gsDef;
+    static int gsItem; static SweepDef gsDef; static bool gsFromSkill;
     static UnitController gsUnit; static float gsT0; static int gsSp = -1; static bool gsPulsed;
     static GameObject gsBeam; static AudioClip gsClip; static readonly List<GameObject> gsGlows = new List<GameObject>();
     const float GS_LEN = 2.4f, GS_YAW = 55f;
     static readonly Color WARP_GREEN = new Color(0.45f, 1f, 0.25f);
+    static readonly Color SCENT_RED = new Color(0.75f, 0.12f, 0.10f);   // v319: what Snikch's instincts find shows as a faint blood-red
 
     // hook: end of UpdateEffects.Enter (turn start, after the turn-start effects)
     public static void KratchGloomsight(UnitController uc)
@@ -24,12 +27,15 @@ public static partial class DramatisPersonae
             if (uc == null || uc.unit == null || uc.unit.isAI) return;
             if (uc.unit.Status == UnitStateId.OUT_OF_ACTION || uc.EngagedUnits.Count > 0) return;
             SweepDef sw; int lens = CarriedIn(uc.unit, SWEEPS, out sw);   // v246: any bearer of a SWEEPS item
+            bool fromSkill = false;
+            if (lens == 0) { lens = KnownIn(uc.unit, SWEEP_SKILLS, out sw); fromSkill = lens != 0; }   // v319: or a holder of a SWEEP_SKILLS passive
             if (lens == 0 || (sw.offFile != null && HasFile(DPRoot + sw.offFile))) return;
-            gsItem = lens; gsDef = sw;
+            gsItem = lens; gsDef = sw; gsFromSkill = fromSkill;
             gsSp = uc.unit.CurrentStrategyPoints;
             uc.SendSkill(SkillId.BASE_PERCEPTION);
             gsUnit = uc; gsT0 = Time.time; gsPulsed = false;
-            Log("Gloomsight: " + uc.unit.Name + " sweeps the field (free Perception, perception roll " + uc.unit.PerceptionRoll + "%)");
+            Log("Gloomsight: " + uc.unit.Name + " sweeps the field (" + sw.name + ", free Perception, perception roll " + uc.unit.PerceptionRoll + "%)");
+            if (sw.quiet) { TestSeen("sn_instincts"); return; }   // v319: an instinct: no beam, no whine
             Transform hd; Vector3 eye = uc.transform.position + Vector3.up * 1.2f;
             if (uc.BonesTr != null && uc.BonesTr.TryGetValue(BoneId.RIG_HEAD, out hd) && hd != null) eye = sw.kratchEye ? hd.TransformPoint(EYE_TIP) : hd.position;
             // v131: toned down: no launch burst, a soft whine
@@ -58,14 +64,15 @@ public static partial class DramatisPersonae
         Vector3 eye = hd != null ? (gsDef != null && gsDef.kratchEye ? hd.TransformPoint(EYE_TIP) : hd.position + uc.transform.forward * 0.12f) : uc.transform.position + Vector3.up * 1.2f;
         Vector3 dir = Quaternion.AngleAxis(yaw, Vector3.up) * Flat(uc.transform.forward).normalized;
         dir = (dir + Vector3.down * 0.08f).normalized;
-        if (gsBeam == null)
+        bool quiet = gsDef != null && gsDef.quiet;
+        if (gsBeam == null && !quiet)
         {
             gsBeam = new GameObject("kratch_gloomsight");
             Light l = gsBeam.AddComponent<Light>(); l.type = LightType.Spot; l.color = WARP_GREEN; l.range = GsRange(uc); l.spotAngle = 16f; l.shadows = LightShadows.None;
             Light p = new GameObject("lens").AddComponent<Light>(); p.transform.SetParent(gsBeam.transform, false); p.type = LightType.Point; p.color = WARP_GREEN; p.range = 0.6f;
         }
-        gsBeam.transform.position = eye; gsBeam.transform.rotation = Quaternion.LookRotation(dir);
-        foreach (Light l in gsBeam.GetComponentsInChildren<Light>()) l.intensity = (l.type == LightType.Spot ? 1.1f : 0.7f) * env * (0.9f + 0.1f * Mathf.Sin(t * 47f));
+        if (gsBeam != null) { gsBeam.transform.position = eye; gsBeam.transform.rotation = Quaternion.LookRotation(dir); }
+        if (gsBeam != null) foreach (Light l in gsBeam.GetComponentsInChildren<Light>()) l.intensity = (l.type == LightType.Spot ? 1.1f : 0.7f) * env * (0.9f + 0.1f * Mathf.Sin(t * 47f));
         // half-way through, everything alive in range shows green through the lens
         if (!gsPulsed && u > 0.5f)
         {
@@ -77,11 +84,14 @@ public static partial class DramatisPersonae
                 if (Vector3.Distance(e.transform.position, uc.transform.position) > GsRange(uc)) continue;
                 if (e.GetWarband() != null && uc.GetWarband() != null && e.GetWarband().teamIdx == uc.GetWarband().teamIdx) continue;
                 GameObject g = new GameObject("gloomsight_glow"); g.transform.SetParent(e.transform, false); g.transform.localPosition = Vector3.up * 1.0f;
-                Light gl = g.AddComponent<Light>(); gl.type = LightType.Point; gl.color = WARP_GREEN; gl.range = 1.4f; gl.intensity = 0f; gl.shadows = LightShadows.None;
+                Light gl = g.AddComponent<Light>(); gl.type = LightType.Point; gl.color = quiet ? SCENT_RED : WARP_GREEN; gl.range = quiet ? 1.0f : 1.4f; gl.intensity = 0f; gl.shadows = LightShadows.None;
                 gsGlows.Add(g); n++;
             }
             Log("Gloomsight: " + (n > 0 ? n + " foe(s) within his " + (int)GsRange(uc) + " m sight glow through the lens" : "the lens shows nothing (roll failed or no foe in range)"));
-            CLog(CN(uc) + " sweeps the field through his " + ItN(gsItem, gsDef != null ? gsDef.name : "lens") + (n > 0 ? ": " + n + (n == 1 ? " foe glows" : " foes glow") + " green through the lens." : ", but the lens shows nothing."), uc);
+            if (gsFromSkill)
+                CLog(SkN(gsItem, "Shadow-Wrapped") + ", " + (gsDef != null ? gsDef.name : "instincts") + ": " + CN(uc) + (n > 0 ? " scents " + n + (n == 1 ? " foe" : " foes") + " in the dark." : " tastes the air and finds nothing."), uc);
+            else
+                CLog(CN(uc) + " sweeps the field through his " + ItN(gsItem, gsDef != null ? gsDef.name : "lens") + (n > 0 ? ": " + n + (n == 1 ? " foe glows" : " foes glow") + " green through the lens." : ", but the lens shows nothing."), uc);
         }
         if (gsPulsed) FadeGlows(Mathf.Clamp01((u - 0.5f) / 0.15f));
     }

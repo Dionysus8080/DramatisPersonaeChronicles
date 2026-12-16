@@ -1,4 +1,4 @@
-// v294: matched opposition (installer option, DramatisPersonae/<volume>/opposition_matched.txt; off by default).
+// v294: matched opposition (installer option, DramatisPersonae/Core/opposition_matched.txt since v308; off by default).
 // The game builds an AI warband to a rating (yours, plus the mission's difficulty) but can only spend it on as many
 // units as you field, up to the ranks and gear its warband rank allows. A Persona warband rates far past that, so most
 // of the rating went unspent. With matched opposition the warband is first built as the game builds it; if it falls
@@ -17,7 +17,7 @@ public static partial class DramatisPersonae
     const float OPP_SLACK = 0.15f;   // a shortfall below 15% of the rating is the game's ordinary spread: left alone
     static bool oppBusy; static float oppBusySince;
     static readonly List<string> oppLines = new List<string>(); static int oppLineMission = int.MinValue;
-    static bool OppMatched() { return VolMode(VOL1, "opposition_matched.txt"); }
+    static bool OppMatched() { return CoreOn("opposition_matched.txt") || VolMode(VOL1, "opposition_matched.txt"); }   // v308: a Core option (the Skaven folder: older installs)
 
     // Mission.GetProcWarband stub start: our coroutine in its place, or null to let the game's run
     public static IEnumerator OppProcWarband(int rating, int warRank, int warUnitsCount, bool impressive, WarbandData warData, int heroesCount,
