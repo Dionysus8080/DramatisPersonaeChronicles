@@ -25,6 +25,7 @@ public static partial class DramatisPersonae
         new[] { "ska_base_armr_01_", "ska_base_armr_01" },
         new[] { "ska_base_handr_01_", "ska_base_handr_01" },
         new[] { "ska_assassin_body_cloth_01_", "ska_assassin_body_cloth_01" },
+        new[] { "ska_assassin_body_armorl_01_", "ska_assassin_body_armorl_01" },   // v353: the mantle over his shoulders (was the preset's teal)
         new[] { "ska_assassin_gear_back_01_", "ska_assassin_gear_back_01" },
         new[] { "ska_assassin_gear_back_02_", "ska_assassin_gear_back_02" },
         new[] { "ska_assassin_gear_helmet_01_", "ska_assassin_gear_helmet_01" },
