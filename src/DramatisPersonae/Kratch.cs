@@ -919,6 +919,7 @@ public static partial class DramatisPersonae
         public float rest, still, tilt, melee; public Vector3 kFwd; public Quaternion pavRot; public bool pavRotSet; public bool shooting, reloading, kneels; public Vector3 kLast, restPavise; public bool kLastSet; public string lastClip;
         public Vector3 spotS, winPos; public bool spotSSet; public float winT, winSpeed;   // v206: steadied spot, legs from net travel
         public Vector3 mLast; public bool mLastSet; public float mStill;   // v221: how long his master has stood still
+        public bool noRoom, hidden; public float noRoomT; public readonly List<Renderer> offR = new List<Renderer>();   // v399: no footing anywhere near: he ducks out of sight
     }
     static readonly Dictionary<UnitMenuController, Slave> slaves = new Dictionary<UnitMenuController, Slave>();
     static readonly List<UnitMenuController> deadKeys = new List<UnitMenuController>();
@@ -1028,6 +1029,10 @@ public static partial class DramatisPersonae
                 && (s.pavise == null || !hit.collider.transform.IsChildOf(s.pavise)) && !hit.collider.transform.IsChildOf(st))
                 want = kt.position + Flat(to).normalized * Mathf.Max(0f, hit.distance - 0.35f);
             want = SafeSpot(k, s, want);
+            // v399: no room anywhere near (a narrow balcony or beam): after a moment he and his board are out of sight,
+            // and back the moment there is room
+            s.noRoomT = s.noRoom ? s.noRoomT + Time.deltaTime : 0f;
+            SlaveHidden(s, s.noRoomT > 0.4f);
             // v206: hard against a wall the spot test can flip between candidates from one frame to the next, and he
             // shuffled back and forth on the spot. The spot is steadied (a far jump is taken at once).
             if (!s.spotSSet || Flat(want - s.spotS).magnitude > 1.5f) { s.spotS = want; s.spotSSet = true; }
@@ -1119,7 +1124,7 @@ public static partial class DramatisPersonae
     // v85: kneeling behind the planted pavise his dagger stuck out through the planks: it is put away while he holds it
     static void SheatheDagger(Slave s, bool hide)
     {
-        if (s.umc == null || s.umc.Equipments == null) return;
+        if (s.umc == null || s.umc.Equipments == null || s.hidden) return;   // v399: not while he is out of sight
         int mh = (int)UnitSlotId.SET1_MAINHAND;
         if (s.umc.Equipments.Count <= mh || s.umc.Equipments[mh] == null) return;
         foreach (Renderer r in s.umc.Equipments[mh].GetComponentsInChildren<Renderer>(true)) if (r != null && r.enabled == hide) r.enabled = !hide;
@@ -1171,6 +1176,7 @@ public static partial class DramatisPersonae
     static Vector3 SafeSpot(UnitMenuController k, Slave s, Vector3 want)
     {
         Vector3 kp = k.transform.position;
+        s.noRoom = false;
         if (Footing(k, s, want, "slave")) return want;
         for (float f = 0.8f; f >= 0.39f; f -= 0.2f)
         {
@@ -1181,8 +1187,25 @@ public static partial class DramatisPersonae
         Vector3 fk = Flat(k.transform.forward).normalized, rk = Flat(k.transform.right).normalized;
         foreach (Vector3 o in new Vector3[] { -fk * 0.7f - rk * 0.3f, -fk * 0.7f + rk * 0.3f, -rk * 0.6f, rk * 0.6f })
             if (Footing(k, s, kp + o, "slave")) return kp + o;
-        return kp - fk * 0.5f;   // pressed against his master's back
+        s.noRoom = true;   // v399: pressed into his master's back he stood inside him: he ducks out of sight instead
+        return kp - fk * 0.5f;
     }
+    static void SlaveHidden(Slave s, bool hide)
+    {
+        if (s.hidden == hide) return;
+        s.hidden = hide;
+        if (hide)
+        {
+            s.offR.Clear();
+            List<Renderer> all = new List<Renderer>(s.go.GetComponentsInChildren<Renderer>(false));
+            if (s.pavise != null && !s.pavise.IsChildOf(s.go.transform)) all.AddRange(s.pavise.GetComponentsInChildren<Renderer>(false));
+            foreach (Renderer r in all) if (r != null && r.enabled && !(r is ParticleSystemRenderer)) { r.enabled = false; s.offR.Add(r); }
+        }
+        else { foreach (Renderer r in s.offR) if (r != null) r.enabled = true; s.offR.Clear(); }
+        if (hideLogs++ < 6) Log(hide ? "pavise slave: no room anywhere near Kratch, ducks out of sight" : "pavise slave: room again, back at Kratch's side");
+        if (hide) TestSeen("kratch_slave_ducks");
+    }
+    static int hideLogs;
     static float Ground(Vector3 p, float fallback)
     {
         RaycastHit[] hs = Physics.RaycastAll(p + Vector3.up * 1.6f, Vector3.down, 3.5f);
