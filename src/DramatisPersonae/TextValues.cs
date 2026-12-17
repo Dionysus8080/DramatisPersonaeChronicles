@@ -71,7 +71,7 @@ public static partial class DramatisPersonae
         { "chron_plague", new TV(5, 5, false) },           // Skrolk: enemies touched by his plagues in one battle
         { "veil_sight_cap_kin", new TV(20, 20, false) },  // Shadow Calls to Shadow: a shadow-walker's best chance to glimpse him (%)
         { "bodyguard_range", new TV(8, 8, false) },
-        { "bodyguard_soak", new TV(10, 10, false) },   // v394: % of a blow Boneripper shrugs off when he takes it for Thanquol
+        { "bodyguard_soak", new TV(5, 5, false) },   // v394: % of a blow Boneripper shrugs off when he takes it for Thanquol
         { "dull_int", new TV(3, 3, false) },            // v310 Boneripper: Intelligence (a living rat ogre has 5)
         { "dull_ld", new TV(18, 18, false) },           // v310 Boneripper: Leadership
         { "dull_old_int", new TV(25, 25, false) },      // v310 Boneripper: the legend Intelligence whose magic/stun resistance he keeps
@@ -85,7 +85,7 @@ public static partial class DramatisPersonae
     {
         { "bellow_radius", new[] { 0, 5, 6, 7, 8 } },   // Bellow of the Pits reach (m)
         { "bellow_penalty", new[] { 0, 5, 10, 15, 20 } },  // Bellow of the Pits Leadership penalty (%)
-        { "slave_shield_blows", new[] { 0, 1, 1, 2, 3 } },   // v393: Slave Shield: blows turned onto an ally per Thanquol turn (Boneripper included)
+        { "slave_shield_blows", new[] { 0, 1, 1, 2, 2 } },   // v393: Slave Shield: blows turned onto an ally per Thanquol turn (Boneripper included)
     };
 
     static int ScaleT(int v, int tier)

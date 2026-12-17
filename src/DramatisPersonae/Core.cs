@@ -1206,10 +1206,8 @@ public static partial class DramatisPersonae
             GameObject go = new GameObject("thanquol_warplight");
             go.transform.SetParent(staff, false);
             go.transform.localPosition = at;
-            Light l = go.AddComponent<Light>();
-            l.type = LightType.Point; l.color = new Color(0.35f, 1f, 0.22f); l.range = 2.2f; l.intensity = 1.6f; l.shadows = LightShadows.None;
-            warpLights.Add(l);
-            Log("warp light added");
+            // v395: no point light any more: it lit Thanquol's head too brightly. The skull's own glow and the motes stay.
+            Log("warp motes anchor added (no light)");
             if (moteFailed) return;
             try { AddMotes(go, ic); } catch (Exception e) { moteFailed = true; Log("motes skipped: " + e.Message); }
         }
