@@ -2021,6 +2021,28 @@ public static partial class DramatisPersonae
             fTrailMat.SetValue(wts[i], trailMat);
         }
         Log("blade swap done");
+        BladeGearAudit(ic.gameObject);
+    }
+    // v379 sensor: everything drawn on a blade, once a battle per blade (hunting small black rectangles at the hilts)
+    static int bladeAudits;
+    static void BladeGearAudit(GameObject go)
+    {
+        if (go == null || bladeAudits >= 3) return; bladeAudits++;
+        try
+        {
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                Material m = r.sharedMaterial;
+                string mesh = r is SkinnedMeshRenderer ? (((SkinnedMeshRenderer)r).sharedMesh != null ? ((SkinnedMeshRenderer)r).sharedMesh.name : "-") : r.GetComponent<MeshFilter>() != null && r.GetComponent<MeshFilter>().sharedMesh != null ? r.GetComponent<MeshFilter>().sharedMesh.name : "-";
+                string extra = "";
+                ParticleSystemRenderer pr = r as ParticleSystemRenderer;
+                if (pr != null) extra = " particles mode " + pr.renderMode + (r.GetComponent<ParticleSystem>() != null ? " max size " + r.GetComponent<ParticleSystem>().startSize.ToString("0.###") : "");
+                Log("blade gear: " + r.GetType().Name + " '" + r.name + "' mesh " + mesh + ", material " + (m != null ? m.name + " / " + (m.shader != null ? m.shader.name : "no shader") + " / tex " + (m.mainTexture != null ? m.mainTexture.name : "NONE") : "NONE")
+                    + ", " + (r.enabled && r.gameObject.activeInHierarchy ? "drawn" : "hidden") + ", size " + r.bounds.size.ToString("F3") + extra);
+            }
+            TestSeen("blade_gear_audit");
+        }
+        catch (Exception e) { Log("blade gear audit: " + e.Message); }
     }
 
     // ---------------------------------------------------------------- Snikch's personal stat ceiling
