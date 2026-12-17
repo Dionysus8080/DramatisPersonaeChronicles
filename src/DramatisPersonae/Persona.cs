@@ -33,7 +33,7 @@ public static partial class DramatisPersonae
     static readonly Dictionary<int, PersonaDef> PERSONAE = new Dictionary<int, PersonaDef>
     {
         { 150, new PersonaDef("snikch", new[] { 1700, 1701, 1710, 1711 }, new[] { 1700, 1701, 1702 }, new[] { 2, 0, 1 }) },
-        { 151, new PersonaDef("thanquol", new[] { 1702, 1704, 1705, 1707, 1708, 1709 }, new[] { 1703 }, new[] { 2 }) },
+        { 151, new PersonaDef("thanquol", new[] { 1702, 1704, 1705, 1707, 1708, 1709, 1764 }, new[] { 1703 }, new[] { 2 }) },
         { 152, new PersonaDef("boneripper", new[] { 1712, 1713, 1714, 1715, 1742 }, new[] { 1704, 1705, 1713 }, new[] { 1, 0, 2 }) },
         { 153, new PersonaDef("skrolk", new[] { 1716, 1731, 1743, 1717, 1718, 1727, 1728, 1729, 1730 }, new[] { 1706, 1707, 1708, 1709 }, new[] { 2, 6, 1, 0 }) },
         { 154, new PersonaDef("kratch", new[] { 1737, 1738, 1739, 1740, 1741 }, new[] { 1710, 1711, 1712 }, new[] { 2, 1, 0 }) },
@@ -42,7 +42,7 @@ public static partial class DramatisPersonae
     static readonly Dictionary<int, int[]> PERSONA_BANNED = new Dictionary<int, int[]>
     {
         { 150, new[] { 96, 97 } },       // v320: Art of Silent Death is part of Deathmaster's Art (no learning it twice)
-        { 151, new[] { 1703, 1706 } },      // v312: Scorch and Vermintide retired (their burn and swarm live on in Warp Lightning Storm and the Dust Cloud)
+        { 151, new[] { 1703, 1706, 116, 117 } },      // v312: Scorch and Vermintide retired (their burn and swarm live on in Warp Lightning Storm and the Dust Cloud). v392: Side Step never offered: Slave Shield is his own
     };
     static bool Banned(int cls, int skill) { int[] b; return PERSONA_BANNED.TryGetValue(cls, out b) && Array.IndexOf(b, B(skill)) >= 0; }
     static bool StripBanned(int cls, List<SkillId> l) { return l != null && l.RemoveAll(x => Banned(cls, (int)x)) > 0; }
@@ -52,9 +52,9 @@ public static partial class DramatisPersonae
     {
         { 151, new Dictionary<int, int> { { 508, 1744 }, { 400, 1745 },   // Warp Lightning -> Warp Lightning Storm, Wither -> Soulwither
                                           { 398, 1747 }, { 402, 1749 }, { 404, 1751 }, { 510, 1754 }, { 654, 1757 }, { 656, 1760 },   // v247: the rest
-                                          { 117, 1764 } } },   // v248: Side Step -> Slave Shield (a skill: own spin covers skills too)
+                                        } },   // v392: Slave Shield is now a signature skill (Side Step banned), no longer an own spin
     };
-    static readonly Dictionary<int, int> SPIN_BASE = new Dictionary<int, int> { { 507, 508 }, { 399, 400 }, { 397, 398 }, { 401, 402 }, { 403, 404 }, { 509, 510 }, { 653, 654 }, { 655, 656 }, { 116, 117 } };   // the unmastered spell
+    static readonly Dictionary<int, int> SPIN_BASE = new Dictionary<int, int> { { 507, 508 }, { 399, 400 }, { 397, 398 }, { 401, 402 }, { 403, 404 }, { 509, 510 }, { 653, 654 }, { 655, 656 } };   // the unmastered spell
     static bool HasSpin(Unit u, int vanilla)
     {
         Dictionary<int, int> m; int own; int mst;

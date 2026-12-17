@@ -214,18 +214,14 @@ public static partial class DramatisPersonae
 
     // ---------------------------------------------------------------- shields (ComputeWound start, via StabComputeWound)
     static readonly HashSet<Unit> shieldUsed = new HashSet<Unit>();
-    static bool inShield, shieldTestNoted; static System.Reflection.MethodInfo miComputeWound;
+    static bool inShield; static System.Reflection.MethodInfo miComputeWound;
     static bool ShieldRedirect(UnitController uc)
     {
         if (inShield || uc == null || uc.unit == null) return false;
         UnitController m = uc.defenderCtrlr;
         if (m == null || m.unit == null || m == uc || m.unit.Status == UnitStateId.OUT_OF_ACTION || shieldUsed.Contains(m.unit)) return false;
         ShieldDef sh;
-        if (KnownIn(m.unit, SHIELDS, out sh) == 0)
-        {   // v391: in the Test battle Thanquol holds Slave Shield even if he never learned Side Step (so it can be tested any time)
-            if (!(TestBattle && IsThanquol(m.unit) && SHIELDS.TryGetValue(SLAVE_SHIELD_SKILL, out sh))) return false;
-            if (!shieldTestNoted) { shieldTestNoted = true; Log("shield: test battle: " + m.unit.Name + " holds Slave Shield for testing"); }
-        }
+        if (KnownIn(m.unit, SHIELDS, out sh) == 0) return false;
         ActionStatus act = uc.CurrentAction;
         if (act == null || act.skillData == null || act.skillData.SpellTypeId != SpellTypeId.NONE) return false;   // weapons only, never spells
         MissionManager mm = PandoraSingleton<MissionManager>.Instance;
