@@ -141,6 +141,7 @@ public static partial class DramatisPersonae
         if (Input.GetKeyDown(KeyCode.F9)) { TestRead(); testShow = !testShow; if (testShow && capHidden) CaptureHideUI(false); }
         if (!TestBattle || !InBattle()) return;
         MissionManager mm = PandoraSingleton<MissionManager>.Instance;
+        if (mm != null && mm.isDeploying) return;   // v378: not while you place your warriors (it gathered every foe into your deployment zone)
         if (mm != tbMission) { tbMission = mm; tbGathered = false; tbTurnUnit = null; tbMiscastNext = false; Log("TEST BATTLE: new battle"); }
         if (Input.GetKeyDown(KeyCode.F10)) TestGather(mm);
         UnitController cur = null; try { cur = mm.GetCurrentUnit(); } catch { }
