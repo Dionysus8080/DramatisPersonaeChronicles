@@ -2024,7 +2024,28 @@ public static partial class DramatisPersonae
         BladeGearAudit(ic.gameObject);
     }
     // v379 sensor: everything drawn on a blade, once a battle per blade (hunting small black rectangles at the hilts)
-    static int bladeAudits;
+    static int bladeAudits; static readonly HashSet<int> snAudited = new HashSet<int>();
+    // v380 sensor: every renderer and light on Snikch in battle, once per Snikch: the black rectangles are not on the blades
+    public static void SnikchAudit(UnitController uc)
+    {
+        try
+        {
+            if (uc == null || !snAudited.Add(uc.GetInstanceID())) return;
+            int n = 0;
+            foreach (Renderer r in uc.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                Material m = r.sharedMaterial; n++;
+                string mesh = r is SkinnedMeshRenderer ? (((SkinnedMeshRenderer)r).sharedMesh != null ? ((SkinnedMeshRenderer)r).sharedMesh.name : "-") : r.GetComponent<MeshFilter>() != null && r.GetComponent<MeshFilter>().sharedMesh != null ? r.GetComponent<MeshFilter>().sharedMesh.name : "-";
+                string col = m != null && m.HasProperty("_Color") ? " colour " + m.color.ToString("F2") : "";
+                Log("snikch gear: " + r.GetType().Name + " '" + r.name + "' on " + (r.transform.parent != null ? r.transform.parent.name : "-") + ", mesh " + mesh + ", " + (m != null ? m.name + " / " + (m.shader != null ? m.shader.name : "no shader") + " / tex " + (m.mainTexture != null ? m.mainTexture.name : "NONE") + col : "NO MATERIAL") + ", size " + r.bounds.size.ToString("F2") + ", " + r.sharedMaterials.Length + " mat(s)");
+            }
+            foreach (Light l in uc.GetComponentsInChildren<Light>(true)) Log("snikch gear: light '" + l.name + "' on " + (l.transform.parent != null ? l.transform.parent.name : "-") + " " + l.type + (l.flare != null ? " FLARE " + l.flare.name : ""));
+            Log("snikch gear: " + n + " drawn renderer(s) on " + uc.unit.Name);
+            TestSeen("snikch_gear_audit");
+        }
+        catch (Exception e) { Log("snikch audit: " + e.Message); }
+    }
     static void BladeGearAudit(GameObject go)
     {
         if (go == null || bladeAudits >= 3) return; bladeAudits++;

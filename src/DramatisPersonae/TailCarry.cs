@@ -45,6 +45,7 @@ public static partial class DramatisPersonae
             for (int i = 0; i < 5; i++) { tcBones[i] = FindDeep(root, TAIL_NAMES[i]); if (tcBones[i] == null) { tcFailed = true; Log("tail carry: tail bones not found, off"); return; } }
             tcFor = uc.GetInstanceID(); tcIdleFrames = 0; tcOutSet = false;
             if (tcLogs++ < 12) Log("tail carry: ready (" + uc.unit.Name + ")");
+            SnikchAudit(uc);   // v380 sensor
         }
         if (stabTail == uc || saUnit == uc || zsUnit == uc) { tcOutSet = false; return; }   // Shadow Stab poses the tail itself
         // v134: his speed reads ~0.07 standing still, right on the old 0.05 line: the carry flicked on and off (the tail
