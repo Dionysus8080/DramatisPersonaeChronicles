@@ -1128,6 +1128,7 @@ public static partial class DramatisPersonae
     static bool IsUnitCollider(Collider c) { return c != null && c.GetComponentInParent<UnitMenuController>() != null; }
     // v180: is p firm floor at Kratch's own height, with nothing solid between him and it? (roofs, ledges, balconies)
     static int footLogs;
+    static readonly Dictionary<string, int> footLogsBy = new Dictionary<string, int>();
     static bool Footing(UnitMenuController k, Slave s, Vector3 p, string what)
     {
         Vector3 kp = k.transform.position;
@@ -1151,7 +1152,8 @@ public static partial class DramatisPersonae
         // v185: where the test cannot find his own floor under Kratch himself (ladders, beams, odd colliders) it cannot be
         // trusted for the spot beside him either: the spot is taken as it is
         if (!floor && !OwnFloor(k, s)) floor = true;
-        if ((!floor || !clear) && footLogs++ < 8) Log("pavise slave: no room for the " + what + " (" + (!floor ? "no floor at his height" : "wall in the way") + "), kept close");
+        int fl; footLogsBy.TryGetValue(what, out fl); footLogsBy[what] = fl + 1;   // v398: own count per kind: the slave's lines crowded out the pavise's
+        if ((!floor || !clear) && fl < 8) Log("pavise slave: no room for the " + what + " (" + (!floor ? "no floor at his height" : "wall in the way") + "), kept close");
         return floor && clear;
     }
     static bool OwnFloor(UnitMenuController k, Slave s)

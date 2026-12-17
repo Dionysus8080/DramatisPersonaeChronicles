@@ -20,6 +20,7 @@ public static partial class DramatisPersonae
     static readonly Dictionary<string, Texture2D> thqTex = new Dictionary<string, Texture2D>();
     static readonly string[] THQ_AUG = { "ska_sorcerer_head_01_", "ska_assassin_gear_helmet_01_", "ska_sorcerer_gear_neck_01_" };
     const float THQ_HEAD_GLOW = 1.0f;   // v397
+    static int thqGlowLogs;
     static readonly string[] THQ_TEXPROP = { "_MainTex", "_BumpMap", "_Illum", "_SpecTex" };   // v291: spec too
 
     static bool ThanquolLookOn()
@@ -99,6 +100,14 @@ public static partial class DramatisPersonae
                                 if (c.HasProperty("_GlowStrength")) c.SetFloat("_GlowStrength", THQ_HEAD_GLOW);
                                 Log("Thanquol head: glow slot added (" + em.name + "), strength " + was.ToString("0.##") + " -> " + THQ_HEAD_GLOW);
                             }
+                        }
+                        // v398: his head material usually has its glow slot already: the strength is set on it too
+                        if (c != null && mt.mainTexture != null && mt.mainTexture.name.StartsWith("ska_base_head_01") && c.HasProperty("_GlowStrength"))
+                        {
+                            float was = c.GetFloat("_GlowStrength");
+                            c.SetFloat("_GlowStrength", THQ_HEAD_GLOW);
+                            if (c.HasProperty("_GlowColor")) c.SetColor("_GlowColor", new Color(0.3f, 1f, 0.2f, 1f));
+                            if (thqGlowLogs++ < 2) Log("Thanquol head glow: strength " + was.ToString("0.##") + " -> " + THQ_HEAD_GLOW + " (" + c.shader.name + ")");
                         }
                         if (c != null) { ms[i] = c; changed = true; mats++; }
                     }
@@ -185,13 +194,16 @@ public static partial class DramatisPersonae
                 }
                 Mesh piece = new Mesh(); piece.name = "thanquol_sigil_piece"; piece.SetVertices(pv);
                 if (pn.Count == pv.Count) piece.SetNormals(pn); if (pt.Count == pv.Count) piece.SetTangents(pt); if (pu.Count == pv.Count) piece.SetUVs(0, pu);
-                var all = new List<int>();
+                var all = new List<int>(); int cut = 0;
                 for (int k = 0; k < aug.subMeshCount; k++)
                 {
                     int[] tri = aug.GetTriangles(k); var keep = new List<int>(tri.Length);
                     for (int i = 0; i + 2 < tri.Length; i += 3)
                     {
                         if (tri[i] >= n0 && tri[i + 1] >= n0 && tri[i + 2] >= n0) { all.Add(map[tri[i]]); all.Add(map[tri[i + 1]]); all.Add(map[tri[i + 2]]); }
+                        // v398: the old ram skull is cut away, not folded: folded, it stayed skinned to the swinging chain
+                        // bones and swung out beside the haft in his cast (a rune-carved hook)
+                        else if ((tri[i] < n0 && ov[tri[i]].y > 0.93f) || (tri[i + 1] < n0 && ov[tri[i + 1]].y > 0.93f) || (tri[i + 2] < n0 && ov[tri[i + 2]].y > 0.93f)) cut++;
                         else { keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]); }
                     }
                     if (keep.Count == 0) { keep.Add(0); keep.Add(0); keep.Add(0); }
@@ -199,6 +211,7 @@ public static partial class DramatisPersonae
                 }
                 if (all.Count == 0) return false;
                 piece.SetTriangles(all.ToArray(), 0); piece.RecalculateBounds();
+                Log("Thanquol staff: the old skull cut away (" + cut + " triangles)"); TestSeen("th_skull_cut");
                 pair = new KeyValuePair<Mesh, Mesh>(haft, piece); sigilSplit[aug] = pair;
             }
             smr.sharedMesh = pair.Key;

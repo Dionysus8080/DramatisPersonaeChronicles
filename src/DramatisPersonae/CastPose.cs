@@ -595,12 +595,12 @@ public static partial class DramatisPersonae
         CpHornMeasure(uc, g.head, right, up);
         Vector3 high = ra.position + up * (0.50f + 0.08f * jab + 0.10f * wind) + fwd * (0.10f - 0.14f * wind) - right * 0.02f + sway * 0.5f + nz * 0.03f * build;
         if (cpHornOk)
-            high = g.head.position + up * (cpHornTop + 0.10f + 0.06f * jab + 0.08f * wind) + right * (cpHornR + 0.12f) + fwd * (0.04f - 0.10f * wind) + sway * 0.4f + nz * 0.03f * build;
+            high = g.head.position + up * (cpHornTop + 0.05f + 0.05f * jab + 0.06f * wind) + right * (cpHornR + 0.20f)   /* v398: further out, a little lower: the arm grazed the horn, the left paw could not reach */ + fwd * (0.04f - 0.10f * wind) + sway * 0.4f + nz * 0.03f * build;
         Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
         Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
         float rw = w * Mathf.Max(rise, slam * (1f - rec));
-        TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.35f - fwd * 0.10f, rw);
+        TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.50f - fwd * 0.10f, rw);   // v398: elbow further out, away from the horn
         Vector3 flat = (-right + up * (0.06f + 0.05f * Mathf.Sin(t * 2.3f)) + fwd * 0.04f + nz * 0.10f * build).normalized;
         Vector3 want = Vector3.Slerp(flat, (up * 0.97f + fwd * 0.06f).normalized, slam);
         Vector3 ax = CpStaffAxis(uc, g.wr != null ? g.wr.position : rp.position);
