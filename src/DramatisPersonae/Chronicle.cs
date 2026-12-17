@@ -119,6 +119,7 @@ public static partial class DramatisPersonae
         try
         {
             if (victim == null || victim.unit == null) return;
+            TestStands(victim);   // v375: "Your side stands" catches the killing blow itself
             ChronGuard();
             Unit v = victim.unit;
             int key = victim.GetInstanceID(), prev, cur = v.CurrentWound;

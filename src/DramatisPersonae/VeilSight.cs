@@ -53,6 +53,7 @@ public static partial class DramatisPersonae
         bool kin = IsShadowWalker(viewer.unit);
         float chance = Mathf.Min(per * (lite ? 0.33f : 0.10f) * (kin ? 2f : 1f), (lite ? 30f : CODE["veil_sight_cap"].lo) * (kin ? CODE["veil_sight_cap_kin"].lo / (float)CODE["veil_sight_cap"].lo : 1f));
         chance = can ? Mathf.Max(chance, CODE["veil_sight_floor"].lo) : CODE["veil_sight_floor"].lo;   // v358: no eye is ever wholly blind
+        if (viewer != null && TestFoesSee(viewer)) { chance = 100; can = true; }   // v375: Test battle "Foes always hit": foes also see through the veil
         bool seen = UnityEngine.Random.Range(0f, 100f) < chance;
         veilRolled[key] = turn; veilSeen[key] = seen;
         if (!can) TestSeen("veil_floor_roll");

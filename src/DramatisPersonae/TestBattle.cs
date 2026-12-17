@@ -22,7 +22,33 @@ public static partial class DramatisPersonae
     public const int TEST_DUMMY_ENCHANT = 1790;
     static bool? testBattleFile;
     public static bool TestBattle { get { if (testBattleFile == null) testBattleFile = HasFile(PersonaDir + "test_battle.txt"); return testBattleFile.Value; } }
-    static bool tbFree = true, tbSure = true, tbDurable = true, tbHold = false, tbMiscastNext, tbMine = true;
+    static bool tbFree = true, tbSure = true, tbDurable = true, tbHold = false, tbMiscastNext, tbMine = true, tbFoesHit, tbMineHit;
+    // v375: a foe's melee strike lands (hit roll at max, no dodge or parry) while "Foes always hit" is ticked
+    public static bool TestFoeStrike(Unit atk)
+    {
+        if ((!tbFoesHit && !tbMineHit) || atk == null || !TestBattle || !InBattle()) return false;
+        try
+        {
+            UnitController cur = PandoraSingleton<MissionManager>.Instance.GetCurrentUnit();
+            if (cur != null && cur.unit == atk && tbFoesHit && !cur.IsPlayed()) { TestSeen("foes_always_hit"); return true; }
+            if (cur != null && cur.unit == atk && tbMineHit && cur.IsPlayed()) { TestSeen("mine_always_hit"); return true; }   // v376: your side too
+        }
+        catch { }
+        return false;
+    }
+    public static bool TestFoesSee(UnitController v) { try { return TestBattle && v != null && (v.IsPlayed() ? tbMineHit : tbFoesHit); } catch { return false; } }
+    // v375: the mend came only after the blow, so one big blow still took your warrior out: now the killing blow leaves 1
+    static void TestStands(UnitController v)
+    {
+        if (!tbMine || !TestBattle || v.unit.CurrentWound > 0) return;
+        try
+        {
+            if (!v.IsPlayed()) return;
+            v.unit.CurrentWound = 1; v.flyingLabel = "STANDS (TEST)";
+            Log("TEST BATTLE: " + v.unit.Name + " would have fallen: stands at 1 wound (your side stands)"); TestSeen("own_stands");
+        }
+        catch { }
+    }
 
     class TestItem { public string id, group, text; public string[] triggers; public int status, seen; }
     static List<TestItem> tests; static bool testsRead; static GameObject testGo;
@@ -303,6 +329,8 @@ public static partial class DramatisPersonae
                 bool d = GUILayout.Toggle(tbDurable, " Durable foes"); if (d != tbDurable) { tbDurable = d; TestFoesFresh(PandoraSingleton<MissionManager>.Instance); }
                 tbHold = GUILayout.Toggle(tbHold, " Foes hold");
                 tbMine = GUILayout.Toggle(tbMine, " Your side stands");
+                tbFoesHit = GUILayout.Toggle(tbFoesHit, " Foes always hit");
+                tbMineHit = GUILayout.Toggle(tbMineHit, " Your side always hits");
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Bring foes here (F10)")) TestGather(PandoraSingleton<MissionManager>.Instance);

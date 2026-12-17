@@ -139,8 +139,8 @@ public static partial class DramatisPersonae
 
     // v145: blows that slip past a guard (cleave, rake, swift, wild swipe) do not slip past the Deathmaster's,
     // unless another Persona strikes them
-    public static int DodgeBypassOf(Unit atk) { return BypassOf(atk, true); }
-    public static int ParryBypassOf(Unit atk) { return BypassOf(atk, false); }
+    public static int DodgeBypassOf(Unit atk) { return TestFoeStrike(atk) ? 1000 : BypassOf(atk, true); }   // v375: Test battle "Foes always hit"
+    public static int ParryBypassOf(Unit atk) { return TestFoeStrike(atk) ? 1000 : BypassOf(atk, false); }
     static int BypassOf(Unit atk, bool dodge)
     {
         int v = 0;
@@ -351,6 +351,7 @@ public static partial class DramatisPersonae
         try
         {
             if (uc == null || uc.unit == null || ret <= 0) return ret;
+            if (TestFoeStrike(uc.unit)) return Constant.GetInt(ConstantId.MAX_ROLL);   // v375
             UnitController d = uc.defenderCtrlr;
             if (d == null && uc.EngagedUnits.Count > 0 && uc.CurrentAction != null && uc.CurrentAction.ActionId == UnitActionId.MELEE_ATTACK) d = uc.EngagedUnits[0];
             else if (d == null && uc.chargeTargets.Count > 0 && uc.CurrentAction != null && uc.CurrentAction.ActionId == UnitActionId.CHARGE) d = uc.chargeTargets[0];
