@@ -55,7 +55,7 @@ class InstallerForm : Form
     public InstallerForm(string gameArg)
     {
         devEdition = InstallerCore.IsDevEdition(Payload);
-        Text = InstallerCore.Title + " - " + InstallerCore.Volume + " (v" + InstallerCore.Version + ")";
+        Text = InstallerCore.Title + " - " + InstallerCore.Volume + " (v" + InstallerCore.Label + ")";
         ClientSize = new Size(700, 1070);
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         BackColor = Paper; ForeColor = Ink; Font = new Font("Segoe UI", 9.5f);
@@ -186,7 +186,7 @@ class InstallerForm : Form
         publicView = devEdition && on;
         if (aiGroup != null) aiGroup.Text = Dev ? AiTitleDev : AiTitlePublic;
         devGroup.Visible = Dev; viewLink.Visible = devEdition && publicView;
-        Text = InstallerCore.Title + " - " + InstallerCore.Volume + " (v" + InstallerCore.Version + (Dev ? " DEV" : "") + ")";
+        Text = InstallerCore.Title + " - " + InstallerCore.Volume + " (v" + InstallerCore.Label + (Dev ? " DEV" : "") + ")";
         SizeWindow();
         RefreshState();
         if (devEdition) Log(publicView ? "Public view: this window now shows and installs exactly what the public download does. 'developer view' (top right) switches back."

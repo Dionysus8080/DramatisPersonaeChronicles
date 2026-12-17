@@ -28,7 +28,7 @@ public static partial class DramatisPersonae
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("=== DRAMATIS PERSONAE SESSION REPORT ===");
             sb.AppendLine("written: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + why + ")");
-            sb.AppendLine("version: v" + MOD_VERSION + (HasFile(PersonaDir + "dev.txt") ? " DEV" : "") + "   modes: " + ModeLine());
+            sb.AppendLine("version: v" + MOD_LABEL + " (build " + MOD_VERSION + ")" + (HasFile(PersonaDir + "dev.txt") ? " DEV" : "") + "   modes: " + ModeLine());
             sb.AppendLine("screen: " + Screen.width + "x" + Screen.height + "   played for: " + (int)(Time.realtimeSinceStartup / 60f) + " min");
             sb.AppendLine("test battle: " + (TestBattle ? "on" : "off") + "   test tier: " + (TestTier ?? "auto"));
             string[] own = { "test_results.txt", "boot_log.txt" };

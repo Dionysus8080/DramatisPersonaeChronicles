@@ -18,7 +18,8 @@ public static partial class DramatisPersonae
 {
     public const string MOD_TITLE = "Dramatis Personae Chronicles";
     public const string MOD_VOLUME = "Vol. 1: The Skaven";
-    public const string MOD_VERSION = "406";
+    public const string MOD_LABEL = "1.0";   // v407: the public version players see; MOD_VERSION stays the build number
+    public const string MOD_VERSION = "407";
 
     // v246: each volume keeps its own modes in its own folder (DramatisPersonae/<volume>/lite.txt, player_off.txt,
     // ai_full.txt, ai_lite.txt), written by its own installer, so volumes are set apart and each can read the others'.
@@ -169,9 +170,9 @@ public static partial class DramatisPersonae
             Canvas cv = src.canvas; Camera cam = cv != null && cv.renderMode != RenderMode.ScreenSpaceOverlay ? cv.worldCamera : null;
             bool low = RectTransformUtility.WorldToScreenPoint(cam, rs.position).y < Screen.height * 0.5f;
             rt.anchoredPosition = rs.anchoredPosition + new Vector2(0f, (low ? 1f : -1f) * h * 2.1f);
-            t.text = "<color=#ffd700ff>" + MOD_TITLE + " - " + MOD_VOLUME + "</color>  <color=#a0a0a0ff>v" + MOD_VERSION + (HasFile(PersonaDir + "dev.txt") ? " <color=#78e65aff>DEV</color>" : "") + "</color>\n<color=#e0d0a0ff>" + ModeLine() + "</color>";
+            t.text = "<color=#ffd700ff>" + MOD_TITLE + " - " + MOD_VOLUME + "</color>  <color=#a0a0a0ff>v" + MOD_LABEL + (HasFile(PersonaDir + "dev.txt") ? " <color=#78e65aff>DEV</color>" : "") + "</color>\n<color=#e0d0a0ff>" + ModeLine() + "</color>";
             badge = go;
-            if (badgeLogs++ < 3) Log("menu badge: v" + MOD_VERSION + (HasFile(PersonaDir + "dev.txt") ? " DEV" : "") + "   |   " + ModeLine());
+            if (badgeLogs++ < 3) Log("menu badge: v" + MOD_LABEL + " (build " + MOD_VERSION + ")" + (HasFile(PersonaDir + "dev.txt") ? " DEV" : "") + "   |   " + ModeLine());
         }
         catch (Exception e) { if (badgeLogs++ < 3) Log("menu badge failed: " + e.Message); }
     }

@@ -34,7 +34,8 @@ public static class InstallerCore
 {
     public const string Title = "Dramatis Personae Chronicles";
     public const string Volume = "Vol. 1: The Skaven";
-    public const string Version = "350";
+    public const string Label = "1.0";   // v407: the public version; Version stays the build number (engine stamp compares it)
+    public const string Version = "407";
     public const string OurDir = "mordheim_Data/StreamingAssets/DramatisPersonae";
     public const string InstallDir = OurDir + "/install";
     // v235: volumes. The shared engine (managed, db, localization, textures, asset_bundle, personae, install) sits at the
@@ -368,7 +369,7 @@ public static class InstallerCore
             foreach (string g in new[] { "managed/Assembly-CSharp.dll", "managed/patched.stamp", "db/mordheim_DP", "db/built.stamp" })
             { string p = P(game, OurDir + "/" + g); if (File.Exists(p)) File.Delete(p); }
         Directory.CreateDirectory(P(game, vdir));
-        File.WriteAllText(P(game, vdir + "/" + VolumeMarker), Title + " " + Volume + " v" + Version + "\r\n");
+        File.WriteAllText(P(game, vdir + "/" + VolumeMarker), Title + " " + Volume + " v" + Label + " (build " + Version + ")\r\n");
         installed.Add(vdir + "/" + VolumeMarker);
         log("Copied " + files.Length + " files into " + OurDir.Replace('/', '\\') + ".");
 
@@ -425,7 +426,7 @@ public static class InstallerCore
         Directory.CreateDirectory(ib);
         if (!keepEngine) { File.WriteAllText(Path.Combine(ib, EngineStamp), Version); installed.Add(InstallDir + "/" + EngineStamp); }
         File.WriteAllLines(Path.Combine(ib, Manifest), installed.OrderBy(x => x).ToArray());
-        File.WriteAllText(Path.Combine(ib, State), Title + " " + Volume + " v" + Version + " - " + Describe(o));
+        File.WriteAllText(Path.Combine(ib, State), Title + " " + Volume + " v" + Label + " (build " + Version + ") - " + Describe(o));
         log("Installed: " + Describe(o) + ". MMM's files were not touched.");
     }
     static void Mode(string pd, string name, HashSet<string> installed, string game)
