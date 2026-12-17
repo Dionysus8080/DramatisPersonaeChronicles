@@ -595,7 +595,7 @@ public static partial class DramatisPersonae
         CpHornMeasure(uc, g.head, right, up);
         Vector3 high = ra.position + up * (0.50f + 0.08f * jab + 0.10f * wind) + fwd * (0.10f - 0.14f * wind) - right * 0.02f + sway * 0.5f + nz * 0.03f * build;
         if (cpHornOk)
-            high = g.head.position + up * (cpHornTop + 0.05f + 0.05f * jab + 0.06f * wind) + right * (cpHornR + 0.20f)   /* v398: further out, a little lower: the arm grazed the horn, the left paw could not reach */ + fwd * (0.04f - 0.10f * wind) + sway * 0.4f + nz * 0.03f * build;
+            high = g.head.position + up * (0.30f + 0.05f * jab + 0.06f * wind) + fwd * (0.42f - 0.08f * wind) + right * 0.26f + sway * 0.4f + nz * 0.03f * build;   // v401: overhead IN FRONT of his horns (65 cm tall): beside or above them the arms always grazed them
         Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
         Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
@@ -617,7 +617,7 @@ public static partial class DramatisPersonae
         // past the left horn, in the slam just below the right paw
         Vector3 gr = g.wr != null ? g.wr.position : rp.position;
         Vector3 axNow = CpStaffAxis(uc, gr); if (axNow == Vector3.zero) axNow = want;
-        float span = cpHornOk ? Mathf.Clamp(cpHornR + cpHornL + 0.22f, 0.30f, 0.70f) : 0.40f;
+        float span = 0.50f;   // v401: in front of him, a shoulder-width grip
         // v397: the furthest point of the haft his left arm can really reach: out of reach, the paw fell off the staff
         float lReach = ((la.position - lf.position).magnitude + (lf.position - lp.position).magnitude) * 0.97f;
         Vector3 lSh = la.position;

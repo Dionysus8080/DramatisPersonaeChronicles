@@ -1153,6 +1153,7 @@ public static partial class DramatisPersonae
         t.name = name; t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Trilinear; t.anisoLevel = 4;
         return t;
     }
+    static Mesh emptyMesh;
     static void TrySwapStaff(ItemController ic)
     {
         try
@@ -1165,6 +1166,17 @@ public static partial class DramatisPersonae
                 Renderer r = rs[i];
                 Material m = r.sharedMaterial;
                 if (m == null || m.mainTexture == null || !m.mainTexture.name.StartsWith("ska_staff_01")) continue;
+                // v401: the rag that hung from the ram skull: with the skull gone it took the rune-painted staff texture and
+                // swung out beside the haft in his cast (the "rune-carved hook"). It goes with the skull.
+                Mesh cm0 = r is SkinnedMeshRenderer ? ((SkinnedMeshRenderer)r).sharedMesh : r.GetComponent<MeshFilter>() != null ? r.GetComponent<MeshFilter>().sharedMesh : null;
+                if (cm0 != null && cm0.name.StartsWith("ska_staff_01_cloth") && ThanquolLookOn())
+                {
+                    Cloth cl = r.GetComponent<Cloth>(); if (cl != null) cl.enabled = false;
+                    if (emptyMesh == null) { emptyMesh = new Mesh(); emptyMesh.name = "ska_staff_01_cloth_gone"; }
+                    if (r is SkinnedMeshRenderer) ((SkinnedMeshRenderer)r).sharedMesh = emptyMesh; else r.GetComponent<MeshFilter>().sharedMesh = emptyMesh;
+                    Log("Thanquol staff: the rag under the old skull removed (" + cm0.name + ")"); TestSeen("th_staff_rag");
+                    continue;
+                }
                 bool sigil = TrySigil(r);   // v280: the copper sigil of the Horned Rat in place of the ram skull
                 if ((sigil ? sigilMat : staffMat) == null)
                 {
