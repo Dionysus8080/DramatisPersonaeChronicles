@@ -219,6 +219,7 @@ public static partial class DramatisPersonae
     public static void TestUpdate()
     {
         CaptureKeys();   // v263
+        MapSurveyTick();   // v409: DEV map survey (read-only), once per battle
         PanelBlocksClicks();   // v264
         if (Input.GetKeyDown(KeyCode.F9)) { TestRead(); testShow = !testShow; if (testShow && capHidden) CaptureHideUI(false); }
         if (!TestBattle || !InBattle()) return;
