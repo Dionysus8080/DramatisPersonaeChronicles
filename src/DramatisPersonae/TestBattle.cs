@@ -324,9 +324,12 @@ public static partial class DramatisPersonae
             Vector3 c = a.transform.position; int placed = 0, i = 0;
             // v329: only a half-ring in front of him (it was a full ring: with a dozen foes their melee circles walled him in)
             Vector3 fw = a.transform.forward; fw.y = 0f; float baseAng = fw.sqrMagnitude > 0.01f ? Mathf.Atan2(fw.z, fw.x) : 0f;
+            int roamers = 0;
             foreach (UnitController f in mm.GetAllAliveUnits())
             {
                 if (f == null || f.unit == null || f.IsPlayed() || f.unit.Status == UnitStateId.OUT_OF_ACTION) continue;
+                // v405: the wandering monster stays where the game set it down (it was brought into the foes' half-ring)
+                try { WarbandController wc = f.GetWarband(); if (wc != null && wc.deploymentId == DeploymentId.ROAMING) { roamers++; continue; } } catch { }
                 bool ok = false;
                 for (int tries = 0; tries < 24 && !ok; tries++, i++)
                 {
@@ -338,7 +341,8 @@ public static partial class DramatisPersonae
                     ok = true; placed++;
                 }
             }
-            Log("TEST BATTLE: " + placed + " foes brought to " + a.unit.Name);
+            Log("TEST BATTLE: " + placed + " foes brought to " + a.unit.Name + (roamers > 0 ? "; the wandering monster left where it was set down" : ""));
+            if (roamers > 0) TestSeen("key:roamer_left");
             toast = placed + " foes brought to " + a.unit.Name + "."; toastUntil = Time.realtimeSinceStartup + 3f;
             if (placed > 0)
             {
