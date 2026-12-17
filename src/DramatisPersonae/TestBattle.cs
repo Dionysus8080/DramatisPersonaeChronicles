@@ -83,36 +83,35 @@ public static partial class DramatisPersonae
         if (tbParts != null) foreach (Renderer r in tbParts) if (r != null) r.enabled = true;
         tbPartIdx = -1; tbParts = null; tbPartLabel = "all shown";
     }
-    // v386: every Snikch's blades at once, one material setting off per step, to find what draws the dark rectangles at the hilts
-    static int tbBladeMode; static Material[] tbBladeVar;
-    static readonly string[] TB_BLADE = { "normal", "NO GLOW", "NO SHINE", "NO BUMPS", "GAME'S OWN MATERIAL", "HIDDEN" };
-    static Material TbBladeVariant(int mode)
+    // v387: every Snikch's blades at once: the fixed piece order, the old order (grip drawn last, over the fittings), hidden
+    static int tbBladeMode; static Mesh tbOldOrder;
+    static readonly string[] TB_BLADE = { "normal", "OLD ORDER", "HIDDEN" };
+    static Mesh TbOldOrder()
     {
-        if (bladeMat == null) return null;
-        if (tbBladeVar == null) tbBladeVar = new Material[5];
-        if (mode == 0) return bladeMat;
-        if (mode == 4) return bladeOrigMat != null ? bladeOrigMat : bladeMat;
-        if (tbBladeVar[mode] != null) return tbBladeVar[mode];
-        Material m = new Material(bladeMat); m.name = "snikch_blade_test" + mode;
-        if (mode == 1) { if (m.HasProperty("_Illum")) m.SetTexture("_Illum", Solid(Color.black, 0, 2)); if (m.HasProperty("_GlowColor")) m.SetColor("_GlowColor", Color.black); }
-        if (mode == 2 && m.HasProperty("_SpecTex")) m.SetTexture("_SpecTex", Solid(new Color(0.3f, 0.3f, 0.3f, 0.5f), 0, 3));
-        if (mode == 3 && m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", Solid(new Color(0.5f, 0.5f, 1f, 0.5f), 0, 4));
-        tbBladeVar[mode] = m; return m;
+        if (tbOldOrder != null || bladeMesh == null) return tbOldOrder;
+        int[] t = bladeMesh.triangles;
+        if (t.Length != 12198 * 3) { Log("test blades: unexpected blade mesh (" + t.Length / 3 + " triangles)"); return null; }
+        List<int> o = new List<int>(t.Length);
+        int[][] parts = { new[] { 0, 7854 }, new[] { 11478, 11798 }, new[] { 11798, 12198 }, new[] { 10542, 11478 }, new[] { 7854, 10542 } };   // blade, collar, pommel cap, ring, grip
+        foreach (int[] p in parts) for (int i = p[0] * 3; i < p[1] * 3; i++) o.Add(t[i]);
+        tbOldOrder = UnityEngine.Object.Instantiate(bladeMesh); tbOldOrder.name = "snikch_blade_oldorder"; tbOldOrder.triangles = o.ToArray();
+        return tbOldOrder;
     }
     static void TestSnikchBlades(int mode)
     {
         tbBladeMode = mode; int n = 0;
         try
         {
-            Material mat = mode < 5 ? TbBladeVariant(mode) : null;
+            Mesh want = mode == 1 ? TbOldOrder() : bladeMesh;
             foreach (UnitController u in UnityEngine.Object.FindObjectsOfType<UnitController>())
             {
                 if (u == null || u.unit == null || !IsSnikch(u.unit)) continue;
-                foreach (Renderer r in u.GetComponentsInChildren<Renderer>(true))
+                foreach (MeshFilter mf in u.GetComponentsInChildren<MeshFilter>(true))
                 {
-                    if (r == null || !(r is MeshRenderer) || !r.name.StartsWith("ska_sword")) continue;
-                    if (mat != null) r.sharedMaterial = mat;
-                    r.enabled = mode != 5; n++;
+                    MeshRenderer r = mf.GetComponent<MeshRenderer>();
+                    if (r == null || mf.sharedMesh == null || !mf.sharedMesh.name.StartsWith("snikch_blade")) continue;
+                    if (want != null) mf.sharedMesh = want;
+                    r.enabled = mode != 2; n++;
                 }
             }
         }
