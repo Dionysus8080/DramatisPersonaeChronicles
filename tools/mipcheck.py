@@ -16,6 +16,11 @@ for dp, _, fs in os.walk(root):
         V = np.frombuffer(b, '<f4', nv * 3, o).reshape(-1, 3); o += nv * 12 * 2 + nv * 16
         UV = np.frombuffer(b, '<f4', nv * 2, o).reshape(-1, 2); o += nv * 8
         T = np.frombuffer(b, '<i4', ni, o).reshape(-1, 3)
+        # v388: broken shading data: a zero or invalid normal/tangent makes the shader produce NaN, which the screen effects
+        # grow into black blocks (Snikch's hilt rectangles). tools/blade_tangents.py repairs tangents.
+        Nn = np.frombuffer(b, '<f4', nv * 3, 12 + nv * 12).reshape(-1, 3); Tg = np.frombuffer(b, '<f4', nv * 4, 12 + nv * 24).reshape(-1, 4)
+        nb = int((~np.isfinite(V).all(1)).sum() + (np.linalg.norm(Nn, axis=1) < 0.5).sum() + (np.linalg.norm(Tg[:, :3], axis=1) < 0.5).sum() + (~np.isfinite(Tg).all(1)).sum() + (~np.isfinite(UV).all(1)).sum())
+        if nb: bad.append('%s: %d vertex(es) with a zero or invalid normal/tangent/position/UV (black blocks on screen)' % (f, nb))
         stem = re.sub(r'_\d+$', '', f[:-5]); tp = os.path.join(dp, stem + '_diff.png')
         if not os.path.exists(tp): skipped.append(f + ' (no ' + stem + '_diff.png)'); continue
         img = np.asarray(Image.open(tp).convert('RGB'), np.float32) / 255; h, w, _ = img.shape
@@ -30,6 +35,6 @@ for dp, _, fs in os.walk(root):
 for s in done: print('distance check: ' + s)
 if skipped: print('distance check: not measured: ' + ', '.join(skipped))
 if bad:
-    print('BUILD STOPPED: distance check: dark patches at a distance (pad the texture with tools/blade_pad.py):')
+    print('BUILD STOPPED: model check:')
     for s in bad: print('  ' + s)
     sys.exit(1)
