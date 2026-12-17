@@ -1172,7 +1172,14 @@ public static partial class DramatisPersonae
                 if (cm0 != null && cm0.name.StartsWith("ska_staff_01_cloth") && ThanquolLookOn())
                 {
                     Cloth cl = r.GetComponent<Cloth>(); if (cl != null) cl.enabled = false;
-                    if (emptyMesh == null) { emptyMesh = new Mesh(); emptyMesh.name = "ska_staff_01_cloth_gone"; }
+                    if (emptyMesh == null)
+                    {   // v403: one degenerate triangle, not an empty mesh (a zero-size vertex buffer makes d3d11 complain)
+                        emptyMesh = new Mesh(); emptyMesh.name = "ska_staff_01_cloth_gone";
+                        emptyMesh.vertices = new Vector3[3]; emptyMesh.triangles = new int[] { 0, 0, 0 };
+                        var bw = new BoneWeight[3]; for (int q = 0; q < 3; q++) bw[q].weight0 = 1f; emptyMesh.boneWeights = bw;
+                        emptyMesh.bindposes = cm0.bindposes != null && cm0.bindposes.Length > 0 ? cm0.bindposes : new Matrix4x4[] { Matrix4x4.identity };
+                        emptyMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 0.01f);
+                    }
                     if (r is SkinnedMeshRenderer) ((SkinnedMeshRenderer)r).sharedMesh = emptyMesh; else r.GetComponent<MeshFilter>().sharedMesh = emptyMesh;
                     Log("Thanquol staff: the rag under the old skull removed (" + cm0.name + ")"); TestSeen("th_staff_rag");
                     continue;
