@@ -36,6 +36,23 @@ public static partial class DramatisPersonae
         catch { }
         return false;
     }
+    // v381: hide/show the vapour puffs on Snikch's blades (screen-facing quads at the hilts / hip): black-rectangle hunt
+    static bool tbVapourOff;
+    static void TestSnikchVapour(bool off)
+    {
+        tbVapourOff = off; int n = 0;
+        try
+        {
+            foreach (UnitController u in UnityEngine.Object.FindObjectsOfType<UnitController>())
+            {
+                if (u == null || u.unit == null || !IsSnikch(u.unit)) continue;
+                foreach (ParticleSystemRenderer r in u.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                    if (r != null && r.name.StartsWith("sword_glow")) { r.enabled = !off; n++; }
+            }
+        }
+        catch (Exception e) { Log("blade vapour toggle: " + e.Message); }
+        Log("test: Snikch's blade vapour " + (off ? "hidden" : "shown") + " on " + n + " emitter(s)");
+    }
     public static bool TestFoesSee(UnitController v) { try { return TestBattle && v != null && (v.IsPlayed() ? tbMineHit : tbFoesHit); } catch { return false; } }
     // v375: the mend came only after the blow, so one big blow still took your warrior out: now the killing blow leaves 1
     static void TestStands(UnitController v)
@@ -337,6 +354,7 @@ public static partial class DramatisPersonae
                 if (GUILayout.Button("Bring foes here (F10)")) TestGather(PandoraSingleton<MissionManager>.Instance);
                 if (GUILayout.Button(tbMiscastNext ? "Next spell slips: armed" : "Next spell miscasts")) tbMiscastNext = !tbMiscastNext;
                 if (GUILayout.Button("Foes at 1 wound")) TestFoesFrail(PandoraSingleton<MissionManager>.Instance);
+                if (GUILayout.Button(tbVapourOff ? "Snikch's blade vapour: OFF" : "Snikch's blade vapour: on")) TestSnikchVapour(!tbVapourOff);
                 GUILayout.EndHorizontal();
             }
             else if (TestBattle)
