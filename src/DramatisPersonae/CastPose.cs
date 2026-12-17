@@ -657,7 +657,7 @@ public static partial class DramatisPersonae
 
         // his eyes burn, brighter as the power builds, a flare on the slam
         float glow = CpSm((t - 0.38f) / 0.2f) * (1f - rec * 0.7f);
-        CpLight(g.head.position + fwd * 0.12f + up * 0.04f, new Color(0.45f, 1f, 0.2f), glow * w * (1.2f + 1.6f * build + 0.4f * Mathf.Sin(t * 13f) + 3.5f * slam * (1f - rec)), 1.4f + 2.0f * slam * (1f - rec));
+        CpLight(g.head.position + fwd * 0.12f + up * 0.04f, new Color(0.45f, 1f, 0.2f), 0.35f * glow * w * (1.2f + 1.6f * build + 0.4f * Mathf.Sin(t * 13f) + 3.5f * slam * (1f - rec)), 1.0f + 1.2f * slam * (1f - rec));   // v396: a third as bright, shorter reach: it flooded his head
     }
     // the staff's foot in the world (the lowest end of its mesh)
     static bool CpStaffFoot(out Vector3 foot)
