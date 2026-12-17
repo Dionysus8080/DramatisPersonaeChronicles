@@ -53,6 +53,36 @@ public static partial class DramatisPersonae
         catch (Exception e) { Log("blade vapour toggle: " + e.Message); }
         Log("test: Snikch's blade vapour " + (off ? "hidden" : "shown") + " on " + n + " emitter(s)");
     }
+    // v382: hide Snikch's drawn parts one at a time, naming each, to find which one draws the dark rectangles
+    static int tbPartIdx = -1; static string tbPartLabel = ""; static List<Renderer> tbParts;
+    static void TestSnikchPartNext()
+    {
+        try
+        {
+            if (tbPartIdx < 0 || tbParts == null)
+            {
+                tbParts = new List<Renderer>();
+                foreach (UnitController u in UnityEngine.Object.FindObjectsOfType<UnitController>())
+                    if (u != null && u.unit != null && IsSnikch(u.unit) && u.IsPlayed())
+                        foreach (Renderer r in u.GetComponentsInChildren<Renderer>(false))
+                            if (r != null && r.enabled) tbParts.Add(r);
+                tbPartIdx = -1;
+            }
+            if (tbPartIdx >= 0 && tbPartIdx < tbParts.Count && tbParts[tbPartIdx] != null) tbParts[tbPartIdx].enabled = true;
+            tbPartIdx++;
+            if (tbPartIdx >= tbParts.Count) { tbPartLabel = "all " + tbParts.Count + " parts tried: if the rectangles never went, they are not on Snikch"; Log("test parts: " + tbPartLabel); tbPartIdx = -1; return; }
+            Renderer h = tbParts[tbPartIdx];
+            if (h != null) h.enabled = false;
+            tbPartLabel = (tbPartIdx + 1) + "/" + tbParts.Count + " hidden: " + (h != null ? h.name + " (" + h.GetType().Name + ")" : "gone");
+            Log("test parts: " + tbPartLabel);
+        }
+        catch (Exception e) { Log("test parts: " + e.Message); }
+    }
+    static void TestSnikchPartReset()
+    {
+        if (tbParts != null) foreach (Renderer r in tbParts) if (r != null) r.enabled = true;
+        tbPartIdx = -1; tbParts = null; tbPartLabel = "all shown";
+    }
     public static bool TestFoesSee(UnitController v) { try { return TestBattle && v != null && (v.IsPlayed() ? tbMineHit : tbFoesHit); } catch { return false; } }
     // v375: the mend came only after the blow, so one big blow still took your warrior out: now the killing blow leaves 1
     static void TestStands(UnitController v)
@@ -354,7 +384,11 @@ public static partial class DramatisPersonae
                 if (GUILayout.Button("Bring foes here (F10)")) TestGather(PandoraSingleton<MissionManager>.Instance);
                 if (GUILayout.Button(tbMiscastNext ? "Next spell slips: armed" : "Next spell miscasts")) tbMiscastNext = !tbMiscastNext;
                 if (GUILayout.Button("Foes at 1 wound")) TestFoesFrail(PandoraSingleton<MissionManager>.Instance);
-                if (GUILayout.Button(tbVapourOff ? "Snikch's blade vapour: OFF" : "Snikch's blade vapour: on")) TestSnikchVapour(!tbVapourOff);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button(tbPartIdx < 0 ? "Hide Snikch's parts one by one: start" : "Hide next Snikch part")) TestSnikchPartNext();
+                if (tbPartIdx >= 0 && GUILayout.Button("Show all again")) TestSnikchPartReset();
+                GUILayout.Label(tbPartLabel, tsItem);
                 GUILayout.EndHorizontal();
             }
             else if (TestBattle)
