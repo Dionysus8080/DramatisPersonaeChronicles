@@ -243,7 +243,22 @@ public static partial class DramatisPersonae
         {
             pick.attackResultId = m.attackResultId;
             uc.defenderCtrlr = pick;
-            miComputeWound.Invoke(uc, null);
+            // v394: a guard (Boneripper) shrugs off a share of the blow: the attacker's global damage % is lowered for this one
+            // computation, so the whole roll (criticals too) comes out that much smaller, then put back
+            AttributeId gAttr = AttributeId.NONE; int gOld = 0, gSoak = guard ? CVal(pick.unit, "bodyguard_soak") : 0;
+            if (gSoak > 0)
+            {
+                gAttr = uc.unit.HasRange() ? AttributeId.GLOBAL_RANGE_DAMAGE_PERC : AttributeId.GLOBAL_MELEE_DAMAGE_PERC;
+                gOld = uc.unit.GetAttribute(gAttr); uc.unit.SetAttribute(gAttr, gOld - gSoak);
+            }
+            int wBefore = pick.unit.CurrentWound;
+            try { miComputeWound.Invoke(uc, null); }
+            finally { if (gAttr != AttributeId.NONE && uc.unit.GetAttribute(gAttr) == gOld - gSoak) uc.unit.SetAttribute(gAttr, gOld); }
+            if (gSoak > 0 && wBefore - pick.unit.CurrentWound > 0)
+            {
+                Log("shield: " + pick.unit.Name + " shrugs off " + gSoak + "% of the blow (took " + (wBefore - pick.unit.CurrentWound) + ")");
+                CLog(CN(pick) + "'s scarred hide shrugs off part of the blow.", pick); TestSeen("bodyguard_soak");
+            }
         }
         finally { uc.defenderCtrlr = m; inShield = false; }
         m.criticalHit = false; m.flyingLabel = string.Empty;

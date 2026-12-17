@@ -71,10 +71,11 @@ public static partial class DramatisPersonae
         { "chron_plague", new TV(5, 5, false) },           // Skrolk: enemies touched by his plagues in one battle
         { "veil_sight_cap_kin", new TV(20, 20, false) },  // Shadow Calls to Shadow: a shadow-walker's best chance to glimpse him (%)
         { "bodyguard_range", new TV(8, 8, false) },
+        { "bodyguard_soak", new TV(10, 10, false) },   // v394: % of a blow Boneripper shrugs off when he takes it for Thanquol
         { "dull_int", new TV(3, 3, false) },            // v310 Boneripper: Intelligence (a living rat ogre has 5)
         { "dull_ld", new TV(18, 18, false) },           // v310 Boneripper: Leadership
         { "dull_old_int", new TV(25, 25, false) },      // v310 Boneripper: the legend Intelligence whose magic/stun resistance he keeps
-        { "slave_shield_range", new TV(2, 2, false) },   // v248: Slave Shield: metres to the ally who takes the blow     // Boneripper's Bodyguard: metres from Thanquol
+        { "slave_shield_range", new TV(3, 3, false) },   // v248: Slave Shield: metres to the ally who takes the blow (v394: 3, past the 2.15 m melee reach)     // Boneripper's Bodyguard: metres from Thanquol
         { "censer_range", new TV(2, 2, false) },        // Plague Censer reach (m)
         { "children_range", new TV(4, 4, false) },      // Children of Nurgle reach (m)
         { "vantage_height", new TV(2, 2, false) },      // Kratch's Vantage: metres above the target
