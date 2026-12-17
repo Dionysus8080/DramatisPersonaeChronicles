@@ -52,7 +52,7 @@ public static partial class DramatisPersonae
 
     class TestItem { public string id, group, text; public string[] triggers; public int status, seen; }
     static List<TestItem> tests; static bool testsRead; static GameObject testGo;
-    static bool testChecked, testShow, testHidePassed = true; static Vector2 testScroll;
+    static string testUndoId; static bool testChecked, testShow, testHidePassed = true; static Vector2 testScroll;
     static string toast; static float toastUntil;
 
     // ---- the overlay object, made once (main menu, hideout or battle, whichever comes first) ----
@@ -369,9 +369,19 @@ public static partial class DramatisPersonae
             // themselves and leave the list (the latest few stay named here, click one to undo).
             if (testHidePassed && testRecent.Count > 0)
             {
-                GUILayout.Label("<color=#7fdc6a>Passed by themselves just now</color> (click if it looked wrong):", tsItem);
+                // v377: these are already passed, nothing to do; clicking one only asks whether to undo it
+                GUILayout.Label("<color=#7fdc6a>Passed by themselves just now</color> (already counted as passed, nothing to do):", tsItem);
                 foreach (TestItem t in testRecent.ToArray())
-                    if (GUILayout.Button("<color=#7fdc6a>AUTO</color>   " + t.group + ": " + Head(t.text), tsItem)) { testRecent.Remove(t); t.status = 0; testOpenId = t.id; testHidePassed = true; TestSave(); }
+                {
+                    if (GUILayout.Button("<color=#7fdc6a>AUTO</color>   " + t.group + ": " + Head(t.text), tsItem)) testUndoId = testUndoId == t.id ? null : t.id;
+                    if (testUndoId == t.id)
+                    {
+                        GUILayout.BeginHorizontal();
+                        if (GUILayout.Button("<color=#7fdc6a>Keep as passed</color>")) { testRecent.Remove(t); testUndoId = null; TestSave(); }
+                        if (GUILayout.Button("<color=#ff6a5a>It looked wrong: reopen</color>")) { testRecent.Remove(t); t.status = 0; testOpenId = t.id; testUndoId = null; TestSave(); }
+                        GUILayout.EndHorizontal();
+                    }
+                }
             }
             GUILayout.Label("Click a test to read it and mark PASS or FAIL.", tsItem);
             testScroll = GUILayout.BeginScrollView(testScroll);
