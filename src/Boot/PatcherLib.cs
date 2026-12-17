@@ -309,7 +309,7 @@ public static class PersonaePatcher
             var xs = T("EndGameXPModule").Methods.Single(m => m.Name == "Set" && m.Parameters.Count == 2);
             BeforeRets(xs, il => new[] { il.Create(OpCodes.Ldarg_2), il.Create(OpCodes.Call, H("KratchAmmoPopup")) });
             // v368: the XP slide is skipped for skirmishes and max-rank heroes: any bill not shown yet shows in the camp
-            BeforeRets(T("HideoutCamp").Methods.Single(m => m.Name.EndsWith("Enter") && m.Parameters.Count == 1 && m.HasBody), il => new[] { il.Create(OpCodes.Call, H("KratchAmmoLeftover")) });
+            BeforeRets(T("HideoutCamp").Methods.Single(m => m.Name.EndsWith("Enter") && m.Parameters.Count == 1 && m.HasBody), il => new[] { il.Create(OpCodes.Call, H("TreatmentRepair")), il.Create(OpCodes.Call, H("KratchAmmoLeftover")) });   // v390: treatment repair first
             Out("kratch ammo hooks");
         }
 

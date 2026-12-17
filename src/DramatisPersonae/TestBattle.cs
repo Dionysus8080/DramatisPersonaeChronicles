@@ -632,6 +632,7 @@ public static partial class DramatisPersonae
                     || booked.Exists(h => h.Item2 == EventLogger.LogEvent.NO_TREATMENT);
                 if (!hurt) continue;
                 u.ClearInjuries();
+                us.injuryPaid = true;   // v390: the game's ClearInjuries leaves him owing treatment with no injury: paying then crashes
                 foreach (var h in booked) u.Logger.RemoveHistory(h);
                 if (booked.Count > 0) Log("REVITALIZE: " + u.Name + ": " + booked.Count + " booked untreated-wound/recovery event(s) removed");
                 try { u.UpdateAttributes(); } catch { }
