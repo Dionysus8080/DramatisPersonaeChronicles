@@ -194,16 +194,13 @@ public static partial class DramatisPersonae
                 }
                 Mesh piece = new Mesh(); piece.name = "thanquol_sigil_piece"; piece.SetVertices(pv);
                 if (pn.Count == pv.Count) piece.SetNormals(pn); if (pt.Count == pv.Count) piece.SetTangents(pt); if (pu.Count == pv.Count) piece.SetUVs(0, pu);
-                var all = new List<int>(); int cut = 0;
+                var all = new List<int>();
                 for (int k = 0; k < aug.subMeshCount; k++)
                 {
                     int[] tri = aug.GetTriangles(k); var keep = new List<int>(tri.Length);
                     for (int i = 0; i + 2 < tri.Length; i += 3)
                     {
                         if (tri[i] >= n0 && tri[i + 1] >= n0 && tri[i + 2] >= n0) { all.Add(map[tri[i]]); all.Add(map[tri[i + 1]]); all.Add(map[tri[i + 2]]); }
-                        // v398: the old ram skull is cut away, not folded: folded, it stayed skinned to the swinging chain
-                        // bones and swung out beside the haft in his cast (a rune-carved hook)
-                        else if ((tri[i] < n0 && ov[tri[i]].y > 0.93f) || (tri[i + 1] < n0 && ov[tri[i + 1]].y > 0.93f) || (tri[i + 2] < n0 && ov[tri[i + 2]].y > 0.93f)) cut++;
                         else { keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]); }
                     }
                     if (keep.Count == 0) { keep.Add(0); keep.Add(0); keep.Add(0); }
@@ -211,7 +208,6 @@ public static partial class DramatisPersonae
                 }
                 if (all.Count == 0) return false;
                 piece.SetTriangles(all.ToArray(), 0); piece.RecalculateBounds();
-                Log("Thanquol staff: the old skull cut away (" + cut + " triangles)"); TestSeen("th_skull_cut");
                 pair = new KeyValuePair<Mesh, Mesh>(haft, piece); sigilSplit[aug] = pair;
             }
             smr.sharedMesh = pair.Key;
