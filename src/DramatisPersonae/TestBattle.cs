@@ -411,6 +411,8 @@ public static partial class DramatisPersonae
                 tbFree = GUILayout.Toggle(tbFree, " Free actions"); tbSure = GUILayout.Toggle(tbSure, " Spells land");
                 bool d = GUILayout.Toggle(tbDurable, " Durable foes"); if (d != tbDurable) { tbDurable = d; TestFoesFresh(PandoraSingleton<MissionManager>.Instance); }
                 tbHold = GUILayout.Toggle(tbHold, " Foes hold");
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();   // v389: second row, the first ran off the panel
                 tbMine = GUILayout.Toggle(tbMine, " Your side stands");
                 tbFoesHit = GUILayout.Toggle(tbFoesHit, " Foes always hit");
                 tbMineHit = GUILayout.Toggle(tbMineHit, " Your side always hits");
@@ -420,12 +422,7 @@ public static partial class DramatisPersonae
                 if (GUILayout.Button(tbMiscastNext ? "Next spell slips: armed" : "Next spell miscasts")) tbMiscastNext = !tbMiscastNext;
                 if (GUILayout.Button("Foes at 1 wound")) TestFoesFrail(PandoraSingleton<MissionManager>.Instance);
                 GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button(tbPartIdx < 0 ? "Hide Snikch's parts one by one: start" : "Hide next Snikch part")) TestSnikchPartNext();
-                if (tbPartIdx >= 0 && GUILayout.Button("Show all again")) TestSnikchPartReset();
-                if (GUILayout.Button("Snikch blades: " + TB_BLADE[tbBladeMode])) TestSnikchBlades((tbBladeMode + 1) % TB_BLADE.Length);
-                GUILayout.Label(tbPartLabel, tsItem);
-                GUILayout.EndHorizontal();
+                // v389: the Snikch part / blade diagnostics (hilt black blocks, fixed in v388) are off the panel
             }
             else if (TestBattle)
             {
