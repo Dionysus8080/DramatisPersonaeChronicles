@@ -672,6 +672,15 @@ public static class PersonaePatcher
             Out("matched opposition hook");
         }
 
+        // 76. v397 AIMoveOnPathRange.Execute start -> KratchAiStep(this.unitCtrlr): an AI Kratch walking to shoot is marked
+        //     for this frame, so the shot only opens where his slave has room to plant the pavise
+        {
+            var mr = M(T("AIMoveOnPathRange"), "Execute", 1);
+            var fUc = mod.ImportReference(T("AIBase").Fields.First(f => f.Name == "unitCtrlr"));
+            AtStart(mr, il => new[] { il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, fUc), il.Create(OpCodes.Call, H("KratchAiStep")) });
+            Out("kratch AI footing hook");
+        }
+
         // 75. v310 Stupidity.Enter: unit.HasEnchantment(MENTAL_CONDITION_STUPIDITY) -> StupidityOf(unit, id)
         //     (Boneripper is driven by Thanquol's will: no Dim as the Vats test; helper/StatProfile.cs)
         {

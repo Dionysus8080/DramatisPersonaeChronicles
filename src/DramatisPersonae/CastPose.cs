@@ -511,7 +511,7 @@ public static partial class DramatisPersonae
     //     crouch, head snapping forward to glare at the mark; a burst of warp and dust at the staff's foot.
     //   then he rises out of it, breathing hard, back into his stance.
     static Transform cpSp1, cpSp2, cpLegL1, cpLegL2, cpLegL3, cpLegR1, cpLegR2, cpLegR3; static UnitController cpBonesFor;
-    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f; static bool cpFlatLogged, cpThirteenSeen;
+    static float cpFootFix; static bool cpRiseFx; static Vector3 cpGripPos; static float cpPredRel = 4.0f; static bool cpFlatLogged, cpThirteenSeen; static int cpReachLogs;
     static void ThanquolSnuff(UnitController uc, CpRig g, float t, float w, Vector3 fwd, Vector3 right, Vector3 up, Vector3 tgt)
     {
         if (cpBonesFor != uc)
@@ -557,6 +557,28 @@ public static partial class DramatisPersonae
         CpTurn(cpSp1, right, bend * 0.25f * w); CpTurn(cpSp2, right, bend * 0.35f * w); CpTurn(g.sp3, right, bend * 0.4f * w);
         CpTurn(g.sp3, up, (6f * rise * Mathf.Sin(t * 2.1f) + 8f * nz.x * build) * w);   // a living sway, a shudder as the power builds
 
+        // v397: the head is posed BEFORE the arms: turned afterwards, it swung his horns through the right arm
+        // the head: dips to the pinch, whips back on the snort with a shake, howls at the sky, then glares at the mark
+        // v364: never still: a long shuddering head-shake after the snort, a slow sweeping gaze and rolling tilt across the
+        // sky while the power builds, a snarling jolt on the slam, then heavy panting nods
+        float dip = 18f * huffIn * (1f - snort);
+        float shudder = t < 0.38f ? 0f : Mathf.Exp(-(t - 0.38f) * 2.6f) * CpSm((t - 0.38f) / 0.06f);
+        float shake = Mathf.Sin(t * 31f) * 15f * shudder;
+        float snarl = rel >= 0f ? Mathf.Sin(rel * 28f) * 7f * Mathf.Exp(-rel * 3.5f) : 0f;
+        float gazeYaw = (Mathf.Sin(t * 0.95f) * 14f + Mathf.Sin(t * 2.3f) * 4f) * rise;   // v397: less, under the staff
+        float gazePitch = (Mathf.Sin(t * 1.35f) * 9f) * rise + (Mathf.PerlinNoise(t * 7f, 4.1f) - 0.5f) * 12f * build;
+        float pant = Mathf.Sin(t * 6.0f) * 5f * rec * (1f - CpSm((rel - 1.8f) / 1.0f));
+        float yaw = CpYawTo(g.head, fwd, tgt, 50f) * slam * (1f - rec * 0.6f) + shake + gazeYaw + snarl;
+        float pitch = dip - 50f * jerk - 30f * rise + gazePitch + 18f * crouch + pant + Mathf.Sin(t * 47f) * 2.5f * build;
+        CpHead(g, right, up, pitch * w, yaw * w);
+        float roll = (Mathf.Sin(t * 1.1f) * 6f * rise + Mathf.Sin(t * 23f) * 6f * shudder) * w;
+        CpTurn(g.neck, fwd, roll * 0.5f); CpTurn(g.head, fwd, roll * 0.5f);
+        if (g.mouth != null)
+        {   // jaws agape: the snort, the howl, the roar of the slam
+            float open = Mathf.Max(jerk * 0.7f, Mathf.Max(rise * (0.6f + 0.4f * build), crouch));
+            CpTurn(g.mouth, right, 22f * open * w);
+        }
+
         // the right paw and the staff: up at arm's length, circling; then driven down before him, butt first
         float circ = t * 3.1f;
         Vector3 sway = (right * Mathf.Cos(circ) + fwd * Mathf.Sin(circ)) * (0.03f + 0.03f * build);
@@ -596,6 +618,10 @@ public static partial class DramatisPersonae
         Vector3 gr = g.wr != null ? g.wr.position : rp.position;
         Vector3 axNow = CpStaffAxis(uc, gr); if (axNow == Vector3.zero) axNow = want;
         float span = cpHornOk ? Mathf.Clamp(cpHornR + cpHornL + 0.22f, 0.30f, 0.70f) : 0.40f;
+        // v397: the furthest point of the haft his left arm can really reach: out of reach, the paw fell off the staff
+        float lReach = ((la.position - lf.position).magnitude + (lf.position - lp.position).magnitude) * 0.97f;
+        Vector3 lSh = la.position;
+        for (float sp = span; sp > 0.12f; sp -= 0.03f) { if ((gr + axNow * sp - lSh).magnitude <= lReach) { if (sp < span - 0.01f && cpReachLogs++ < 3) Log("cast pose: Thanquol's left paw takes the haft " + (sp * 100f).ToString("0") + " cm out (" + (span * 100f).ToString("0") + " cm out of reach)"); span = sp; break; } }
         Vector3 haft = gr + axNow * span;
         Vector3 grip = gr - axNow * 0.22f;
         cpHaftA = gr; cpHaftAx = axNow;
@@ -605,27 +631,6 @@ public static partial class DramatisPersonae
         float lw = w * Mathf.Max(huffArm, Mathf.Max(rise, slam * (1f - rec)));
         TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.35f - up * 0.05f, lw);
         if (!cpFlatLogged && rise > 0.9f) { cpFlatLogged = true; Log("cast pose: Thanquol holds the staff flat overhead in both paws"); TestSeen("cast_staff_flat"); }
-
-        // the head: dips to the pinch, whips back on the snort with a shake, howls at the sky, then glares at the mark
-        // v364: never still: a long shuddering head-shake after the snort, a slow sweeping gaze and rolling tilt across the
-        // sky while the power builds, a snarling jolt on the slam, then heavy panting nods
-        float dip = 18f * huffIn * (1f - snort);
-        float shudder = t < 0.38f ? 0f : Mathf.Exp(-(t - 0.38f) * 2.6f) * CpSm((t - 0.38f) / 0.06f);
-        float shake = Mathf.Sin(t * 31f) * 15f * shudder;
-        float snarl = rel >= 0f ? Mathf.Sin(rel * 28f) * 7f * Mathf.Exp(-rel * 3.5f) : 0f;
-        float gazeYaw = (Mathf.Sin(t * 0.95f) * 24f + Mathf.Sin(t * 2.3f) * 6f) * rise;
-        float gazePitch = (Mathf.Sin(t * 1.35f) * 9f) * rise + (Mathf.PerlinNoise(t * 7f, 4.1f) - 0.5f) * 12f * build;
-        float pant = Mathf.Sin(t * 6.0f) * 5f * rec * (1f - CpSm((rel - 1.8f) / 1.0f));
-        float yaw = CpYawTo(g.head, fwd, tgt, 50f) * slam * (1f - rec * 0.6f) + shake + gazeYaw + snarl;
-        float pitch = dip - 50f * jerk - 30f * rise + gazePitch + 18f * crouch + pant + Mathf.Sin(t * 47f) * 2.5f * build;
-        CpHead(g, right, up, pitch * w, yaw * w);
-        float roll = (Mathf.Sin(t * 1.1f) * 11f * rise + Mathf.Sin(t * 23f) * 6f * shudder) * w;
-        CpTurn(g.neck, fwd, roll * 0.5f); CpTurn(g.head, fwd, roll * 0.5f);
-        if (g.mouth != null)
-        {   // jaws agape: the snort, the howl, the roar of the slam
-            float open = Mathf.Max(jerk * 0.7f, Mathf.Max(rise * (0.6f + 0.4f * build), crouch));
-            CpTurn(g.mouth, right, 22f * open * w);
-        }
 
         CpArmSense(g, rise, slam * (1f - rec));   // v373 sensors: arms clear of the horns, paws on the staff
         // effects: the cloud of the huff, sparks gathering on the rise, the burst of the slam

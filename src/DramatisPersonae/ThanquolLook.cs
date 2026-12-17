@@ -19,6 +19,7 @@ public static partial class DramatisPersonae
     static readonly HashSet<string> thqBad = new HashSet<string>(), thqLogged = new HashSet<string>();
     static readonly Dictionary<string, Texture2D> thqTex = new Dictionary<string, Texture2D>();
     static readonly string[] THQ_AUG = { "ska_sorcerer_head_01_", "ska_assassin_gear_helmet_01_", "ska_sorcerer_gear_neck_01_" };
+    const float THQ_HEAD_GLOW = 1.0f;   // v397
     static readonly string[] THQ_TEXPROP = { "_MainTex", "_BumpMap", "_Illum", "_SpecTex" };   // v291: spec too
 
     static bool ThanquolLookOn()
@@ -89,7 +90,15 @@ public static partial class DramatisPersonae
                         if (c != null && !c.HasProperty("_Illum") && mt.mainTexture != null && mt.mainTexture.name.StartsWith("ska_base_head_01"))
                         {
                             Texture2D g = ThqTex("ska_base_head_01_glow", false); Shader em = g != null ? PersonaEmissive(false) : null;
-                            if (em != null) { c.shader = em; if (c.HasProperty("_Illum")) c.SetTexture("_Illum", g); Log("Thanquol head: glow slot added (" + em.name + ")"); }
+                            if (em != null)
+                            {
+                                c.shader = em; if (c.HasProperty("_Illum")) c.SetTexture("_Illum", g);
+                                // v397: the glow strength and colour were left at the shader's defaults and lit his whole head
+                                float was = c.HasProperty("_GlowStrength") ? c.GetFloat("_GlowStrength") : -1f;
+                                if (c.HasProperty("_GlowColor")) c.SetColor("_GlowColor", new Color(0.3f, 1f, 0.2f, 1f));
+                                if (c.HasProperty("_GlowStrength")) c.SetFloat("_GlowStrength", THQ_HEAD_GLOW);
+                                Log("Thanquol head: glow slot added (" + em.name + "), strength " + was.ToString("0.##") + " -> " + THQ_HEAD_GLOW);
+                            }
                         }
                         if (c != null) { ms[i] = c; changed = true; mats++; }
                     }

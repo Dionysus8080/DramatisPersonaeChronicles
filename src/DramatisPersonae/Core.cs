@@ -227,6 +227,7 @@ public static partial class DramatisPersonae
             if (!action.Available) return;
             SurgeRunning(action, owner);         // v178
             if (action.Available) NonStackRunning(action, owner);   // v224
+            if (action.Available) KratchHoldFire(action, owner);    // v397
             SkillData sd = action.skillData;
             if (sd == null || !IsStealthEnch((int)sd.EnchantmentIdRequired)) return;
             if (IsShadowed(owner.unit)) return;
