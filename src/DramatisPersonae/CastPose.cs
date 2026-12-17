@@ -590,19 +590,21 @@ public static partial class DramatisPersonae
         float wind = CpSm((t - (predR - 0.45f)) / 0.32f) * (1f - slam) * rise;
         float pulse = Mathf.Repeat((t - 1.0f) * 1.5f, 1f);
         float jab = Mathf.Exp(-pulse * 7f) * CpSm(pulse / 0.05f) * rise * (1f - wind);
-        // v373: the paws go OUTSIDE his horns: the right paw beyond the right horn's reach, above their tips (measured
-        // from his head mesh), the staff lying across over them
+        // v404: the staff never crosses his head: held UPRIGHT in his right paw, raised high and out at his side, the sigil
+        // towering over him; his left paw thrust at the mark, claws spread, channelling. Just before the release he heaves
+        // the staff higher and tips it at the foe; the slam drives it butt first into the stones at his right side while
+        // the left paw stays flung at the mark. Both arms stay well clear of his helm and horns.
         CpHornMeasure(uc, g.head, right, up);
-        Vector3 high = ra.position + up * (0.50f + 0.08f * jab + 0.10f * wind) + fwd * (0.10f - 0.14f * wind) - right * 0.02f + sway * 0.5f + nz * 0.03f * build;
-        if (cpHornOk)
-            high = g.head.position + up * (0.30f + 0.05f * jab + 0.06f * wind) + fwd * (0.42f - 0.08f * wind) + right * 0.26f + sway * 0.4f + nz * 0.03f * build;   // v401: overhead IN FRONT of his horns (65 cm tall): beside or above them the arms always grazed them
-        Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
+        Vector3 high = ra.position + up * (0.30f + 0.05f * jab + 0.08f * wind) + right * (0.30f - 0.04f * wind) + fwd * (0.08f + 0.06f * wind) + sway * 0.4f + nz * 0.03f * build;
+        Vector3 low = ra.position + fwd * 0.32f + right * 0.14f - up * (0.30f - cpFootFix);
         Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
         float rw = w * Mathf.Max(rise, slam * (1f - rec));
-        TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.50f - fwd * 0.10f, rw);   // v398: elbow further out, away from the horn
-        Vector3 flat = (-right + up * (0.06f + 0.05f * Mathf.Sin(t * 2.3f)) + fwd * 0.04f + nz * 0.10f * build).normalized;
-        Vector3 want = Vector3.Slerp(flat, (up * 0.97f + fwd * 0.06f).normalized, slam);
+        TwoBoneIK(ra, rf, rp, rpT, rf.position + right * 0.45f - fwd * 0.15f - up * 0.10f, rw);
+        Vector3 upright = (up + right * 0.12f - fwd * 0.04f + nz * 0.06f * build).normalized;
+        Vector3 tipped = (up + fwd * 0.45f + right * 0.05f).normalized;                  // pointed at the foe for the heave
+        Vector3 want = Vector3.Slerp(upright, tipped, wind);
+        want = Vector3.Slerp(want, (up * 0.97f + fwd * 0.06f + right * 0.03f).normalized, slam);
         Vector3 ax = CpStaffAxis(uc, g.wr != null ? g.wr.position : rp.position);
         if (ax != Vector3.zero)
             rp.rotation = Quaternion.Slerp(rp.rotation, Quaternion.FromToRotation(ax, want) * rp.rotation, rw);
@@ -611,26 +613,16 @@ public static partial class DramatisPersonae
         if (slam > 0.5f && rec < 0.01f && CpStaffFoot(out foot))
             cpFootFix = Mathf.Clamp(cpFootFix + (uc.transform.position.y + 0.02f - foot.y) * 0.5f, -0.35f, 0.35f);
 
-        // the left paw: the pinch to his snout, then up on the haft overhead (toward the sigil), then both paws on the
-        // staff for the slam
-        // v373: locked on the haft as it really lies now (measured grip -> sigil after the paw turned it): overhead out
-        // past the left horn, in the slam just below the right paw
-        Vector3 gr = g.wr != null ? g.wr.position : rp.position;
-        Vector3 axNow = CpStaffAxis(uc, gr); if (axNow == Vector3.zero) axNow = want;
-        float span = 0.50f;   // v401: in front of him, a shoulder-width grip
-        // v397: the furthest point of the haft his left arm can really reach: out of reach, the paw fell off the staff
-        float lReach = ((la.position - lf.position).magnitude + (lf.position - lp.position).magnitude) * 0.97f;
-        Vector3 lSh = la.position;
-        for (float sp = span; sp > 0.12f; sp -= 0.03f) { if ((gr + axNow * sp - lSh).magnitude <= lReach) { if (sp < span - 0.01f && cpReachLogs++ < 3) Log("cast pose: Thanquol's left paw takes the haft " + (sp * 100f).ToString("0") + " cm out (" + (span * 100f).ToString("0") + " cm out of reach)"); span = sp; break; } }
-        Vector3 haft = gr + axNow * span;
-        Vector3 grip = gr - axNow * 0.22f;
-        cpHaftA = gr; cpHaftAx = axNow;
+        // the left paw: the pinch to his snout, then flung at the mark, trembling with the power, and thrust harder on the slam
+        Vector3 thrust = la.position + fwd * (0.40f + 0.05f * jab + 0.04f * wind) + up * (0.10f + 0.05f * wind) - right * 0.04f + nz * 0.025f * build;
+        Vector3 fling = la.position + fwd * 0.46f + up * 0.02f - right * 0.06f;
         Vector3 lpT = Vector3.Lerp(lp.position, snout, huffArm);
-        lpT = Vector3.Lerp(lpT, haft, rise);
-        lpT = Vector3.Lerp(lpT, grip, slam * (1f - rec));
+        lpT = Vector3.Lerp(lpT, thrust, rise);
+        lpT = Vector3.Lerp(lpT, fling, slam * (1f - rec));
         float lw = w * Mathf.Max(huffArm, Mathf.Max(rise, slam * (1f - rec)));
-        TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.35f - up * 0.05f, lw);
-        if (!cpFlatLogged && rise > 0.9f) { cpFlatLogged = true; Log("cast pose: Thanquol holds the staff flat overhead in both paws"); TestSeen("cast_staff_flat"); }
+        TwoBoneIK(la, lf, lp, lpT, lf.position - right * 0.35f - up * 0.10f, lw);
+        cpHaftAx = Vector3.zero;   // no two-handed grip any more: the paw-on-haft sensor stays quiet
+        if (!cpFlatLogged && rise > 0.9f) { cpFlatLogged = true; Log("cast pose: Thanquol raises the staff upright at his side, left paw flung at the mark"); TestSeen("cast_staff_upright"); }
 
         CpArmSense(g, rise, slam * (1f - rec));   // v373 sensors: arms clear of the horns, paws on the staff
         // effects: the cloud of the huff, sparks gathering on the rise, the burst of the slam
