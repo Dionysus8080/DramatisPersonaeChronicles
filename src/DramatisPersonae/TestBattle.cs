@@ -83,6 +83,28 @@ public static partial class DramatisPersonae
         if (tbParts != null) foreach (Renderer r in tbParts) if (r != null) r.enabled = true;
         tbPartIdx = -1; tbParts = null; tbPartLabel = "all shown";
     }
+    // v383: every Snikch's blades at once: normal -> no shadows cast or received -> both hidden (flickering dark rectangles that grow with distance)
+    static int tbBladeMode;
+    static void TestSnikchBlades(int mode)
+    {
+        tbBladeMode = mode; int n = 0;
+        try
+        {
+            foreach (UnitController u in UnityEngine.Object.FindObjectsOfType<UnitController>())
+            {
+                if (u == null || u.unit == null || !IsSnikch(u.unit)) continue;
+                foreach (Renderer r in u.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null || !(r is MeshRenderer) || !r.name.StartsWith("ska_sword")) continue;
+                    r.shadowCastingMode = mode == 0 ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = mode == 0;
+                    r.enabled = mode != 2; n++;
+                }
+            }
+        }
+        catch (Exception e) { Log("test blades: " + e.Message); }
+        Log("test blades: " + (mode == 0 ? "normal" : mode == 1 ? "no shadows" : "hidden") + " on " + n + " blade(s)");
+    }
     public static bool TestFoesSee(UnitController v) { try { return TestBattle && v != null && (v.IsPlayed() ? tbMineHit : tbFoesHit); } catch { return false; } }
     // v375: the mend came only after the blow, so one big blow still took your warrior out: now the killing blow leaves 1
     static void TestStands(UnitController v)
@@ -388,6 +410,7 @@ public static partial class DramatisPersonae
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button(tbPartIdx < 0 ? "Hide Snikch's parts one by one: start" : "Hide next Snikch part")) TestSnikchPartNext();
                 if (tbPartIdx >= 0 && GUILayout.Button("Show all again")) TestSnikchPartReset();
+                if (GUILayout.Button(tbBladeMode == 0 ? "Snikch blades: normal" : tbBladeMode == 1 ? "Snikch blades: NO SHADOWS" : "Snikch blades: BOTH HIDDEN")) TestSnikchBlades((tbBladeMode + 1) % 3);
                 GUILayout.Label(tbPartLabel, tsItem);
                 GUILayout.EndHorizontal();
             }
