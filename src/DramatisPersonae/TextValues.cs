@@ -84,6 +84,7 @@ public static partial class DramatisPersonae
     {
         { "bellow_radius", new[] { 0, 5, 6, 7, 8 } },   // Bellow of the Pits reach (m)
         { "bellow_penalty", new[] { 0, 5, 10, 15, 20 } },  // Bellow of the Pits Leadership penalty (%)
+        { "slave_shield_blows", new[] { 0, 1, 1, 2, 3 } },   // v393: Slave Shield: blows turned onto an ally per Thanquol turn (Boneripper included)
     };
 
     static int ScaleT(int v, int tier)

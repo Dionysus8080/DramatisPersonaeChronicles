@@ -213,13 +213,13 @@ public static partial class DramatisPersonae
     }
 
     // ---------------------------------------------------------------- shields (ComputeWound start, via StabComputeWound)
-    static readonly HashSet<Unit> shieldUsed = new HashSet<Unit>();
+    static readonly Dictionary<Unit, int> shieldUsed = new Dictionary<Unit, int>();   // v393: blows turned aside this turn
     static bool inShield; static System.Reflection.MethodInfo miComputeWound;
     static bool ShieldRedirect(UnitController uc)
     {
         if (inShield || uc == null || uc.unit == null) return false;
         UnitController m = uc.defenderCtrlr;
-        if (m == null || m.unit == null || m == uc || m.unit.Status == UnitStateId.OUT_OF_ACTION || shieldUsed.Contains(m.unit)) return false;
+        if (m == null || m.unit == null || m == uc || m.unit.Status == UnitStateId.OUT_OF_ACTION || (shieldUsed.ContainsKey(m.unit) && shieldUsed[m.unit] >= CTier(m.unit, "slave_shield_blows"))) return false;
         ShieldDef sh;
         if (KnownIn(m.unit, SHIELDS, out sh) == 0) return false;
         ActionStatus act = uc.CurrentAction;
@@ -237,7 +237,7 @@ public static partial class DramatisPersonae
         }
         if (pick == null) { Log("shield: a hit on " + m.unit.Name + ", but no ally within " + reach + " m to take it"); return false; }
         if (miComputeWound == null) miComputeWound = typeof(UnitController).GetMethod("ComputeWound", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, Type.EmptyTypes, null);
-        shieldUsed.Add(m.unit);
+        int usedN; shieldUsed.TryGetValue(m.unit, out usedN); shieldUsed[m.unit] = usedN + 1;
         inShield = true;
         try
         {
@@ -247,7 +247,7 @@ public static partial class DramatisPersonae
         }
         finally { uc.defenderCtrlr = m; inShield = false; }
         m.criticalHit = false; m.flyingLabel = string.Empty;
-        Log("shield: " + pick.unit.Name + (guard ? " (guard)" : "") + " takes the hit meant for " + m.unit.Name + " (" + best.ToString("0.0") + " m)");
+        Log("shield: " + pick.unit.Name + (guard ? " (guard)" : "") + " takes the hit meant for " + m.unit.Name + " (" + best.ToString("0.0") + " m), blow " + shieldUsed[m.unit] + " of " + CTier(m.unit, "slave_shield_blows") + " this turn");
         CLog(guard ? sh.guardLine(pick, m) : sh.allyLine(pick, m), m, pick);
         TestSeen("slave_shield");
         return true;
