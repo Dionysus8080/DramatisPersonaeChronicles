@@ -35,7 +35,7 @@ public static class InstallerCore
     public const string Title = "Dramatis Personae Chronicles";
     public const string Volume = "Vol. 1: The Skaven";
     public const string Label = "1.0";   // v407: the public version; Version stays the build number (engine stamp compares it)
-    public const string Version = "407";
+    public const string Version = "408";
     public const string OurDir = "mordheim_Data/StreamingAssets/DramatisPersonae";
     public const string InstallDir = OurDir + "/install";
     // v235: volumes. The shared engine (managed, db, localization, textures, asset_bundle, personae, install) sits at the

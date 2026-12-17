@@ -99,6 +99,21 @@ UPGRADING FROM AN OLDER VERSION
 SAVES
   Saves with hired Personae need the mod. Uninstalling with such a save is not recommended.
 
+FOUND A BUG?
+  Thank you for reporting it. Please send:
+    1. What happened, and what you did just before (a screenshot or a short clip helps a lot).
+    2. These two files, from the game folder (Steam: right-click Mordheim > Manage > Browse local files):
+         mordheim_Data\output_log.txt
+         mordheim_Data\StreamingAssets\DramatisPersonae\boot_log.txt
+       The game rewrites output_log.txt at every start: copy it before you start the game again.
+    3. The mod's line on the main menu (beside the game's own version number): its version, e.g. "v1.0",
+       and the modes shown under it.
+  Where: the comments or the bug section on the mod's ModDB page, or an issue on GitHub
+  (github.com/Dionysus8080/DramatisPersonaeChronicles/issues).
+  Privacy: the logs show folder paths, which can include your Windows user name. Open them in Notepad
+  and replace it (Find > Replace) before posting them publicly.
+  Until it is fixed, the switches below can turn a single feature off.
+
 TROUBLESHOOTING
   Every mechanic writes a line starting with [Personae] to mordheim_Data\output_log.txt.
   The start-up step writes StreamingAssets\DramatisPersonae\boot_log.txt.
