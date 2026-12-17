@@ -300,7 +300,7 @@ public static partial class DramatisPersonae
                 // 2.6 s showed its deep bow and its own staff raise after ours. He now stays held in his stance until no
                 // trace of the cast clip is left on any layer (8 s at most)
                 bool over = idle && (uc.animator == null || CpCastClip(uc.animator).Length == 0);
-                if ((cpRelT >= 0f && t > cpRelT + 1.3f && over) || t > 8f) { cpEndT = t; Log("cast pose: Thanquol let go after " + t.ToString("0.0") + " s (" + (over ? "the game's cast is over" : "time limit") + ")"); TestSeen("cast_hold_to_end"); }
+                if ((cpRelT >= 0f && t > cpRelT + 1.3f && over) || t > 8f) { cpEndT = t; Log("cast pose: Thanquol let go after " + t.ToString("0.0") + " s (" + (over ? "the game's cast is over" : "time limit") + ")"); TestSeen("cast_hold_to_end");  CpArmSenseReport(); }
             }
             else if ((cpRelT >= 0f && t > cpRelT + 0.9f && idle) || (cpRelT >= 0f && t > cpRelT + 1.6f) || (cpRelT < 0f && t > 2.0f && idle) || t > 4f) cpEndT = t;   // v337: never held up for long
         }
@@ -568,7 +568,12 @@ public static partial class DramatisPersonae
         float wind = CpSm((t - (predR - 0.45f)) / 0.32f) * (1f - slam) * rise;
         float pulse = Mathf.Repeat((t - 1.0f) * 1.5f, 1f);
         float jab = Mathf.Exp(-pulse * 7f) * CpSm(pulse / 0.05f) * rise * (1f - wind);
+        // v373: the paws go OUTSIDE his horns: the right paw beyond the right horn's reach, above their tips (measured
+        // from his head mesh), the staff lying across over them
+        CpHornMeasure(uc, g.head, right, up);
         Vector3 high = ra.position + up * (0.50f + 0.08f * jab + 0.10f * wind) + fwd * (0.10f - 0.14f * wind) - right * 0.02f + sway * 0.5f + nz * 0.03f * build;
+        if (cpHornOk)
+            high = g.head.position + up * (cpHornTop + 0.10f + 0.06f * jab + 0.08f * wind) + right * (cpHornR + 0.12f) + fwd * (0.04f - 0.10f * wind) + sway * 0.4f + nz * 0.03f * build;
         Vector3 low = ra.position + fwd * 0.46f - up * (0.30f - cpFootFix) - right * 0.04f;
         Vector3 rpT = Vector3.Lerp(rp.position, high, rise);
         rpT = Vector3.Lerp(rpT, low, slam * (1f - rec));
@@ -586,9 +591,14 @@ public static partial class DramatisPersonae
 
         // the left paw: the pinch to his snout, then up on the haft overhead (toward the sigil), then both paws on the
         // staff for the slam
+        // v373: locked on the haft as it really lies now (measured grip -> sigil after the paw turned it): overhead out
+        // past the left horn, in the slam just below the right paw
         Vector3 gr = g.wr != null ? g.wr.position : rp.position;
-        Vector3 haft = gr + want * 0.40f;
-        Vector3 grip = rp.position - up * 0.22f + fwd * 0.02f;
+        Vector3 axNow = CpStaffAxis(uc, gr); if (axNow == Vector3.zero) axNow = want;
+        float span = cpHornOk ? Mathf.Clamp(cpHornR + cpHornL + 0.22f, 0.30f, 0.70f) : 0.40f;
+        Vector3 haft = gr + axNow * span;
+        Vector3 grip = gr - axNow * 0.22f;
+        cpHaftA = gr; cpHaftAx = axNow;
         Vector3 lpT = Vector3.Lerp(lp.position, snout, huffArm);
         lpT = Vector3.Lerp(lpT, haft, rise);
         lpT = Vector3.Lerp(lpT, grip, slam * (1f - rec));
@@ -617,6 +627,7 @@ public static partial class DramatisPersonae
             CpTurn(g.mouth, right, 22f * open * w);
         }
 
+        CpArmSense(g, rise, slam * (1f - rec));   // v373 sensors: arms clear of the horns, paws on the staff
         // effects: the cloud of the huff, sparks gathering on the rise, the burst of the slam
         if (!cpPuff && t >= 0.40f)
         {
@@ -718,6 +729,91 @@ public static partial class DramatisPersonae
         return byBind != Vector3.zero ? byBind : cpStaffR.transform.up;
     }
     static bool cpAxisLogged;
+    // ---- v373: Thanquol's horns, measured from his head mesh, and the sensors on his arms and paws
+    static UnitController cpHornFor; static Vector3[] cpHornPts; static bool cpHornOk; static float cpHornR, cpHornL, cpHornTop;
+    static Vector3 cpHaftA, cpHaftAx;
+    static float cpSenseArmR = 9f, cpSenseArmL = 9f, cpSenseHaftRise, cpSenseHaftSlam, cpSenseGripR; static int cpSenseN;
+    static void CpHornMeasure(UnitController uc, Transform head, Vector3 right, Vector3 up)
+    {
+        if (cpHornFor == uc) { if (cpHornOk) CpHornExtents(head, right, up); return; }
+        cpHornFor = uc; cpHornOk = false; cpHornPts = null;
+        try
+        {
+            SkinnedMeshRenderer hr = null;
+            foreach (SkinnedMeshRenderer r in uc.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+                if (r.sharedMesh != null && r.sharedMesh.name.StartsWith("ska_sorcerer_head_01") && r.enabled) { hr = r; break; }
+            if (hr == null) { Log("cast pose sensor: Thanquol's head mesh not found, horns not measured"); return; }
+            Mesh baked = new Mesh(); hr.BakeMesh(baked);
+            Vector3[] v = baked.vertices; UnityEngine.Object.Destroy(baked);
+            List<Vector3> pts = new List<Vector3>();
+            float eye = 0.06f;
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector3 wp = hr.transform.TransformPoint(v[i]);
+                if (Vector3.Dot(wp - head.position, up) > eye) pts.Add(head.InverseTransformPoint(wp));
+            }
+            int step = Mathf.Max(1, pts.Count / 500);
+            List<Vector3> keep = new List<Vector3>(); for (int i = 0; i < pts.Count; i += step) keep.Add(pts[i]);
+            cpHornPts = keep.ToArray(); cpHornOk = cpHornPts.Length > 8;
+            CpHornExtents(head, right, up);
+            Log("cast pose sensor: Thanquol's horns measured from " + hr.sharedMesh.name + " (" + cpHornPts.Length + " points): reach right " + (cpHornR * 100f).ToString("0") + " cm, left " + (cpHornL * 100f).ToString("0") + " cm, tips " + (cpHornTop * 100f).ToString("0") + " cm over his head bone");
+        }
+        catch (Exception e) { cpHornOk = false; Log("cast pose sensor: horns not measured: " + e.Message); }
+    }
+    static void CpHornExtents(Transform head, Vector3 right, Vector3 up)
+    {
+        float r = 0f, l = 0f, top = 0f;
+        foreach (Vector3 p in cpHornPts)
+        {
+            Vector3 d = head.TransformPoint(p) - head.position;
+            r = Mathf.Max(r, Vector3.Dot(d, right)); l = Mathf.Max(l, -Vector3.Dot(d, right)); top = Mathf.Max(top, Vector3.Dot(d, up));
+        }
+        cpHornR = r; cpHornL = l; cpHornTop = top;
+    }
+    static float CpArmToHorns(Transform head, Transform a, Transform b, Transform c)
+    {
+        float best = 9f;
+        for (int k = 0; k <= 10; k++)
+        {
+            Vector3 q = k <= 5 ? Vector3.Lerp(a.position, b.position, k / 5f) : Vector3.Lerp(b.position, c.position, (k - 5) / 5f);
+            Vector3 ql = head.InverseTransformPoint(q);
+            foreach (Vector3 p in cpHornPts) { float d = (p - ql).sqrMagnitude; if (d < best) best = d; }
+        }
+        return Mathf.Sqrt(best) * head.lossyScale.x;
+    }
+    static void CpArmSense(CpRig g, float rise, float slam)
+    {
+        try
+        {
+            if (rise > 0.6f && cpHornOk && g.head != null)
+            {
+                cpSenseArmR = Mathf.Min(cpSenseArmR, CpArmToHorns(g.head, g.r[1], g.r[3], g.r[5]));
+                cpSenseArmL = Mathf.Min(cpSenseArmL, CpArmToHorns(g.head, g.l[1], g.l[3], g.l[5]));
+            }
+            if ((rise > 0.6f || slam > 0.6f) && cpHaftAx != Vector3.zero)
+            {
+                Vector3 lp = g.l[5].position;
+                float s = Mathf.Clamp(Vector3.Dot(lp - cpHaftA, cpHaftAx), -0.6f, 1.0f);
+                float off = (lp - (cpHaftA + cpHaftAx * s)).magnitude;
+                if (rise > 0.6f) cpSenseHaftRise = Mathf.Max(cpSenseHaftRise, off); else cpSenseHaftSlam = Mathf.Max(cpSenseHaftSlam, off);
+                cpSenseGripR = Mathf.Max(cpSenseGripR, (g.r[5].position - cpHaftA).magnitude);
+                cpSenseN++;
+            }
+        }
+        catch { }
+    }
+    static void CpArmSenseReport()
+    {
+        if (cpSenseN == 0 && cpSenseArmR > 8f) return;
+        const float ARM = 0.05f, PAW = 0.08f;   // arm bones' centre must stay this far from the horn surface; paw this near the haft
+        bool armsOk = cpSenseArmR >= ARM && cpSenseArmL >= ARM, pawsOk = cpSenseHaftRise <= PAW && cpSenseHaftSlam <= PAW;
+        Log("cast pose sensor: arms vs horns: right " + (cpSenseArmR * 100f).ToString("0.0") + " cm, left " + (cpSenseArmL * 100f).ToString("0.0") + " cm at the closest (" + (armsOk ? "clear" : "INSIDE THE HORNS") + ", need " + (ARM * 100f).ToString("0") + ")"
+            + "; left paw off the haft at most " + (cpSenseHaftRise * 100f).ToString("0.0") + " cm overhead, " + (cpSenseHaftSlam * 100f).ToString("0.0") + " cm in the slam (" + (pawsOk ? "locked" : "SLIPS") + "); right paw to grip " + (cpSenseGripR * 100f).ToString("0.0") + " cm");
+        if (armsOk && cpHornOk) TestSeen("cast_arms_clear");
+        if (pawsOk && cpSenseN > 0) TestSeen("cast_paws_locked");
+        cpSenseArmR = cpSenseArmL = 9f; cpSenseHaftRise = cpSenseHaftSlam = cpSenseGripR = 0f; cpSenseN = 0; cpHaftAx = Vector3.zero;
+    }
+
     static bool CpSigilTop(out Vector3 top)
     {
         top = Vector3.zero;
