@@ -323,7 +323,7 @@ public static partial class DramatisPersonae
     // weeping material for Snikch's own blade, and turn the green glow, sparks and trail red.
     // Files live in StreamingAssets/snikch/. Other weeping blades are untouched.
     public const int SNIKCH_BLADES = 1700;
-    static Mesh bladeMesh; static Material bladeMat, trailMat;
+    static Mesh bladeMesh; static Material bladeMat, trailMat, bladeOrigMat;
     static Texture2D tDiff, tNorm, tSpec, tGlow, tTrail;
     static bool bladeFailed;
     static FieldInfo fTrailMat;
@@ -1999,6 +1999,7 @@ public static partial class DramatisPersonae
             if (bladeMat == null)
             {
                 Log("material shader: " + (r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "null"));
+                bladeOrigMat = r.sharedMaterial;   // v386: kept for the Test battle's blade A/B button
                 bladeMat = new Material(r.sharedMaterial); bladeMat.name = "snikch_blade";
                 bladeMat.SetTexture("_MainTex", tDiff); bladeMat.SetTexture("_BumpMap", tNorm);
                 bladeMat.SetTexture("_SpecTex", tSpec); bladeMat.SetTexture("_Illum", tGlow);

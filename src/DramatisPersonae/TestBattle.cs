@@ -83,27 +83,41 @@ public static partial class DramatisPersonae
         if (tbParts != null) foreach (Renderer r in tbParts) if (r != null) r.enabled = true;
         tbPartIdx = -1; tbParts = null; tbPartLabel = "all shown";
     }
-    // v383: every Snikch's blades at once: normal -> no shadows cast or received -> both hidden (flickering dark rectangles that grow with distance)
-    static int tbBladeMode;
+    // v386: every Snikch's blades at once, one material setting off per step, to find what draws the dark rectangles at the hilts
+    static int tbBladeMode; static Material[] tbBladeVar;
+    static readonly string[] TB_BLADE = { "normal", "NO GLOW", "NO SHINE", "NO BUMPS", "GAME'S OWN MATERIAL", "HIDDEN" };
+    static Material TbBladeVariant(int mode)
+    {
+        if (bladeMat == null) return null;
+        if (tbBladeVar == null) tbBladeVar = new Material[5];
+        if (mode == 0) return bladeMat;
+        if (mode == 4) return bladeOrigMat != null ? bladeOrigMat : bladeMat;
+        if (tbBladeVar[mode] != null) return tbBladeVar[mode];
+        Material m = new Material(bladeMat); m.name = "snikch_blade_test" + mode;
+        if (mode == 1) { if (m.HasProperty("_Illum")) m.SetTexture("_Illum", Solid(Color.black, 0, 2)); if (m.HasProperty("_GlowColor")) m.SetColor("_GlowColor", Color.black); }
+        if (mode == 2 && m.HasProperty("_SpecTex")) m.SetTexture("_SpecTex", Solid(new Color(0.3f, 0.3f, 0.3f, 0.5f), 0, 3));
+        if (mode == 3 && m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", Solid(new Color(0.5f, 0.5f, 1f, 0.5f), 0, 4));
+        tbBladeVar[mode] = m; return m;
+    }
     static void TestSnikchBlades(int mode)
     {
         tbBladeMode = mode; int n = 0;
         try
         {
+            Material mat = mode < 5 ? TbBladeVariant(mode) : null;
             foreach (UnitController u in UnityEngine.Object.FindObjectsOfType<UnitController>())
             {
                 if (u == null || u.unit == null || !IsSnikch(u.unit)) continue;
                 foreach (Renderer r in u.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null || !(r is MeshRenderer) || !r.name.StartsWith("ska_sword")) continue;
-                    r.shadowCastingMode = mode == 0 ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
-                    r.receiveShadows = mode == 0;
-                    r.enabled = mode != 2; n++;
+                    if (mat != null) r.sharedMaterial = mat;
+                    r.enabled = mode != 5; n++;
                 }
             }
         }
         catch (Exception e) { Log("test blades: " + e.Message); }
-        Log("test blades: " + (mode == 0 ? "normal" : mode == 1 ? "no shadows" : "hidden") + " on " + n + " blade(s)");
+        Log("test blades: " + TB_BLADE[mode] + " on " + n + " blade(s)");
     }
     public static bool TestFoesSee(UnitController v) { try { return TestBattle && v != null && (v.IsPlayed() ? tbMineHit : tbFoesHit); } catch { return false; } }
     // v375: the mend came only after the blow, so one big blow still took your warrior out: now the killing blow leaves 1
@@ -410,7 +424,7 @@ public static partial class DramatisPersonae
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button(tbPartIdx < 0 ? "Hide Snikch's parts one by one: start" : "Hide next Snikch part")) TestSnikchPartNext();
                 if (tbPartIdx >= 0 && GUILayout.Button("Show all again")) TestSnikchPartReset();
-                if (GUILayout.Button(tbBladeMode == 0 ? "Snikch blades: normal" : tbBladeMode == 1 ? "Snikch blades: NO SHADOWS" : "Snikch blades: BOTH HIDDEN")) TestSnikchBlades((tbBladeMode + 1) % 3);
+                if (GUILayout.Button("Snikch blades: " + TB_BLADE[tbBladeMode])) TestSnikchBlades((tbBladeMode + 1) % TB_BLADE.Length);
                 GUILayout.Label(tbPartLabel, tsItem);
                 GUILayout.EndHorizontal();
             }
