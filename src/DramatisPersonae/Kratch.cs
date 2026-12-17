@@ -66,6 +66,7 @@ public static partial class DramatisPersonae
         if (!PandoraSingleton<MissionManager>.Exists() || u == null || u.Status == UnitStateId.OUT_OF_ACTION || !IsKratch(u)) return;
         UnitController uc = PandoraSingleton<MissionManager>.Instance.GetUnitController(u);
         if (uc == null) return;
+        try { KratchStepBack(uc); } catch (Exception e) { Log("Kratch AI step back failed: " + e.Message); }   // v400: before Steady Aim takes his spot
         RemoveTiers(u, KRATCH_STEADY);
         u.AddEnchantment((EnchantmentId)TE(KRATCH_STEADY, u), u, false);
         steadyFrom[u] = uc.transform.position;

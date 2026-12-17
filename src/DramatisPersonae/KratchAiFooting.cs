@@ -49,3 +49,69 @@ public static partial class DramatisPersonae
         kaiReason.GetSetMethod(true).Invoke(a, new object[] { ActionStatus.AvailableReason.TARGET_NOT_IN_RANGE });
     }
 }
+
+// v400: the AI never walks BACK, and does not move at all when it can already shoot: an AI Kratch left on a ledge
+// shot from there turn after turn with no room for his slave. At the start of his turn he now steps back from the drop
+// (2 m at most, on the walkable ground, nothing in the way) to the nearest spot where the pavise has floor and the
+// long barrel still sights the same foe. The step is part of settling in: Steady Aim holds.
+public static partial class DramatisPersonae
+{
+    static int stepLogs;
+    static void KratchStepBack(UnitController uc)
+    {
+        if (uc == null || uc.unit == null || uc.IsPlayed() || uc.Engaged || HasFile(KratchDir + "disable_ai_footing.txt")) return;
+        UnitMenuController k = uc; Slave s;
+        if (!slaves.TryGetValue(k, out s) || s == null || s.go == null) return;
+        Vector3 p0 = uc.transform.position; Quaternion r0 = uc.transform.rotation;
+        UnitController foe = KaiSightedFoe(uc, p0, null);
+        if (foe == null) return;
+        Vector3 dir = Flat(foe.transform.position - p0); if (dir.sqrMagnitude < 1e-4f) return; dir.Normalize();
+        if (Footing(k, s, p0 + dir * KAI_FRONT, "pavise (turn start)")) return;
+        float best = float.MaxValue; Vector3 bestP = p0;
+        try
+        {
+            for (float d = 0.5f; d <= 2.01f; d += 0.25f)
+            {
+                foreach (float a in new float[] { 0f, 30f, -30f, 60f, -60f })
+                {
+                    Vector3 p = p0 + Quaternion.AngleAxis(a, Vector3.up) * (-dir) * d;
+                    if (!Footing(k, s, p, "step back")) continue;                       // floor at his height, nothing in the way
+                    Vector3 c = PandoraSingleton<MissionManager>.Instance.ClampToNavMesh(p);
+                    if (Flat(c - p).magnitude > 0.2f || Mathf.Abs(c.y - p0.y) > 0.35f) continue;   // walkable ground only
+                    uc.transform.position = c;
+                    bool ok = Footing(k, s, c + dir * KAI_FRONT, "pavise (step back)") && KaiSightedFoe(uc, c, foe) == foe;
+                    uc.transform.position = p0;
+                    if (ok && d < best) { best = d; bestP = c; }
+                }
+                if (best < float.MaxValue) break;
+            }
+        }
+        finally { uc.transform.position = p0; uc.transform.rotation = r0; }
+        if (best == float.MaxValue) { if (stepLogs++ < 6) Log("Kratch AI: no room for the pavise here and none within 2 m that keeps his sight"); return; }
+        uc.SetFixed(bestP, true);
+        uc.transform.rotation = Quaternion.LookRotation(dir);
+        uc.startPosition = bestP;
+        if (stepLogs++ < 6) Log("Kratch AI: steps back " + best.ToString("0.0") + " m from the drop, room for the pavise, still sights " + foe.unit.Name);
+        TestSeen("kratch_ai_stepback");
+    }
+    // the nearest foe his muzzle sights from p (or, given 'only', whether it still sights that one)
+    static UnitController KaiSightedFoe(UnitController uc, Vector3 p, UnitController only)
+    {
+        UnitController bestU = null; float bestD = float.MaxValue;
+        float reach = 0f;
+        try { Item w = uc.unit.Items[(int)uc.unit.ActiveWeaponSlot]; MuzzleDef md; if (w != null && MUZZLES.TryGetValue(B((int)w.Id), out md)) reach = md.reach; } catch { }
+        foreach (UnitController e in PandoraSingleton<MissionManager>.Instance.GetAliveEnemies(uc.unit.warbandIdx))
+        {
+            if (e == null || e.unit == null || e.unit.Status == UnitStateId.OUT_OF_ACTION || (only != null && e != only)) continue;
+            if (HiddenFrom(uc, e)) continue;
+            Vector3 eye = p + Vector3.up * 1.5f, aim = e.transform.position + Vector3.up * 1.0f;
+            Vector3 dir = Flat(aim - eye); float dist = dir.magnitude; if (dist < 0.2f) continue; dir /= dist;
+            float rch = reach; RaycastHit h;
+            if (rch > 0f && Physics.Raycast(eye, dir, out h, rch + 0.15f, LayerMaskManager.rangeTargetMaskNoChar)) rch = Mathf.Max(0f, h.distance - 0.15f);
+            Vector3 src = eye + dir * rch;
+            if (Physics.Linecast(src, aim, LayerMaskManager.rangeTargetMaskNoChar)) continue;
+            if (dist < bestD) { bestD = dist; bestU = e; }
+        }
+        return bestU;
+    }
+}
