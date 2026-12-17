@@ -137,6 +137,7 @@ public static partial class DramatisPersonae
                 want = a;
             }
             if (an.runtimeAnimatorController != want) SwapController(an, want);
+            TestSeen("attack_variety");   // v374
             if (avLogs++ < 12) Log("attack variety: " + uc.unit.Name + " (" + own + ") strikes with " + AvComplete(s.race, st, vv) + " (" + pool.Count + " in his pool)");
         }
         catch (Exception e) { avFailed = true; Debug.LogError("[Personae] attack variety (switched off): " + e); }

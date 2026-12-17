@@ -367,6 +367,7 @@ public static partial class DramatisPersonae
             if (updateModifiers)
             {
                 uc.CurrentRollModifiers.Add(new AttributeMod(AttributeMod.Type.SKILL, "Worthy Foe", bonus));
+                TestSeen((int)d.unit.Id == 150 ? "worthy_foe_snikch" : "worthy_foe");   // v374
                 if (duelLogs++ < 10) Log("blade knows blade: " + uc.unit.Name + " hit " + uc.unit.CombatMeleeHitRoll + " - " + d.unit.Name + "'s resistance " + d.unit.MeleeResistance + " + " + bonus + " = " + r + "% (was " + ret + "%)");
                 CLogTurn(CN(uc) + " finds an opening in " + CN(d) + "'s guard that a lesser blade would never see.", uc, d);   // v225: discreet
             }

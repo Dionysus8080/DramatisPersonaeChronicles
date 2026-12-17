@@ -35,7 +35,7 @@ public static partial class DramatisPersonae
         if (testGo != null || testChecked) return;
         testChecked = true;
         if (!TestBattle && !HasFile(PersonaDir + "test_list.txt")) return;
-        try { testGo = new GameObject("DramatisPersonaeTests"); UnityEngine.Object.DontDestroyOnLoad(testGo); testGo.AddComponent<DPTestOverlay>(); TestRead(); Log("test overlay ready (F9 test list" + (TestBattle ? ", test battle on" : "") + ")"); }
+        try { testGo = new GameObject("DramatisPersonaeTests"); UnityEngine.Object.DontDestroyOnLoad(testGo); testGo.AddComponent<DPTestOverlay>(); TestRead(); PersonaAISim(); Log("test overlay ready (F9 test list" + (TestBattle ? ", test battle on" : "") + ")"); }
         catch (Exception e) { Debug.LogError("[Personae] test overlay: " + e); }
     }
 
@@ -95,7 +95,8 @@ public static partial class DramatisPersonae
     {
         if (!testsRead) TestRead();
         if (tests == null) return;
-        foreach (TestItem t in tests) foreach (string tr in t.triggers) if (tr == key) { TestHit(t); break; }
+        string k = key.StartsWith("key:") ? key.Substring(4) : key;   // v374: "key:x" and "x" are one trigger (the list and the code had drifted)
+        foreach (TestItem t in tests) foreach (string tr in t.triggers) if ((tr.StartsWith("key:") ? tr.Substring(4) : tr) == k) { TestHit(t); break; }
     }
     public static void TestLogLine(string text)
     {
@@ -187,6 +188,21 @@ public static partial class DramatisPersonae
             }
         }
         if (any) { Log("TEST BATTLE: foes made durable"); TestSeen("key:dummy_applied"); }
+    }
+    // v374: for the felling tests (chronicle lines, deeds): durable off and every foe down to 1 wound, so any blow fells
+    static void TestFoesFrail(MissionManager mm)
+    {
+        try
+        {
+            tbDurable = false; TestFoesFresh(mm); int n = 0;
+            foreach (UnitController f in mm.GetAllAliveUnits())
+            {
+                if (f == null || f.unit == null || f.IsPlayed() || f.unit.Status == UnitStateId.OUT_OF_ACTION) continue;
+                f.unit.CurrentWound = 1; n++;
+            }
+            Log("TEST BATTLE: " + n + " foes down to 1 wound (durable off)"); TestSeen("foes_frail");
+        }
+        catch (Exception e) { Log("test frail: " + e.Message); }
     }
     // every foe set down in a ring 4-9 m from the unit being played (or your first unit), facing it
     static void TestGather(MissionManager mm)
@@ -291,6 +307,7 @@ public static partial class DramatisPersonae
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Bring foes here (F10)")) TestGather(PandoraSingleton<MissionManager>.Instance);
                 if (GUILayout.Button(tbMiscastNext ? "Next spell slips: armed" : "Next spell miscasts")) tbMiscastNext = !tbMiscastNext;
+                if (GUILayout.Button("Foes at 1 wound")) TestFoesFrail(PandoraSingleton<MissionManager>.Instance);
                 GUILayout.EndHorizontal();
             }
             else if (TestBattle)

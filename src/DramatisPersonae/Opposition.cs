@@ -100,6 +100,44 @@ public static partial class DramatisPersonae
         catch { }
     }
 
+    // v374 (developer edition): the AI Personae draw run 20000 times off the battlefield with the live odds, so its
+    // rarity and bonds can be checked from the log without fighting dozens of battles
+    public static void PersonaAISim()
+    {
+        try
+        {
+            System.Random rnd = new System.Random(1234);
+            List<int> all = new List<int>(PERSONAE.Keys);
+            int none = 0, some = 0, whole = 0, thq = 0, bothTB = 0; const int N = 20000;
+            for (int n = 0; n < N; n++)
+            {
+                List<int> elig = new List<int>(all); List<int> got = new List<int>();
+                for (int i = elig.Count - 1; i > 0; i--) { int j = rnd.Next(0, i + 1); int t = elig[i]; elig[i] = elig[j]; elig[j] = t; }
+                foreach (int cls in elig)
+                {
+                    if (got.Contains(cls)) continue;
+                    int odds = got.Count == 0 ? AI_PERSONA_FIRST : AI_PERSONA_MORE;
+                    if (rnd.Next(0, 100) >= odds) break;
+                    got.Add(cls);
+                    int[] friends;
+                    if (PERSONA_BONDS.TryGetValue(cls, out friends))
+                        foreach (int f in friends) if (!got.Contains(f) && elig.Contains(f) && rnd.Next(0, 100) < AI_BOND_CHANCE) got.Add(f);
+                }
+                if (got.Count == 0) none++; else some++;
+                if (got.Count == all.Count) whole++;
+                bool t1 = got.Contains(151), b1 = got.Contains(152);
+                if (t1 || b1) { thq++; if (t1 && b1) bothTB++; }
+            }
+            Log("persona AI sim (" + N + " rank 5+ warbands, nobody owned): " + (100f * none / N).ToString("0.0") + "% bring none (about 6 in 7 wanted), "
+                + (100f * some / N).ToString("0.0") + "% bring some, 1 in " + (whole > 0 ? (N / whole).ToString() : "never") + " the whole gang (about 1 in 35 wanted); "
+                + "when Thanquol or Boneripper comes, both come " + (thq > 0 ? (100f * bothTB / thq).ToString("0") : "0") + "% of the time");
+            float pn = (float)none / N;
+            if (pn > 0.80f && pn < 0.90f && whole > 0) TestSeen("ai_persona_rare");
+            if (thq > 0 && (float)bothTB / thq > 0.6f) TestSeen("ai_persona_bond");
+        }
+        catch (Exception e) { Log("persona AI sim failed: " + e.Message); }
+    }
+
     // ---- v294: AI Personae come on top of the warband the game built (see Persona.cs AI_PERSONA_FIRST)
     static List<int> PersonaAIDraw(WarbandId wid, int warRank)
     {
