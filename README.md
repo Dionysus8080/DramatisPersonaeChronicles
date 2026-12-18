@@ -4,7 +4,7 @@ Source code of **Dramatis Personae Chronicles – Vol. 1: The Skaven**, a mod fo
 brings named legends of the Warhammer world into the game as characters with their own class, look, skills, spells,
 gold items and chronicle.
 
-**Players:** you don't need anything here. Download the mod from its Nexus Mods page [LINK] or ModDB [LINK]
+**Players:** you don't need anything here. Download the mod from its [ModDB page](https://www.moddb.com/mods/dramatis-personae-chronicles).
 and run the installer.
 
 ## What is here
